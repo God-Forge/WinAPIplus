@@ -412,7 +412,7 @@ RAII 包装 `HKEY`，析构时 `RegCloseKey`。只可移动。
 | `remove_subkey(string_view subkey)` | `subkey`：子键名 | `Result<void>` | 删除子键（`RegDeleteKeyW`，**不递归**，子键非空会失败） | 声明 `include/winpp/sys/registry.hpp:47` · 实现 `include/winpp/detail/registry.inl:132` |
 | `remove_tree(string_view subkey)` | `subkey`：子键名 | `Result<void>` | 递归删除子键树（`RegDeleteTreeW`） | 声明 `include/winpp/sys/registry.hpp:48` · 实现 `include/winpp/detail/registry.inl:142` |
 
-> 未加 `WINPP_NODISCARD` 的 `open` / `create` 也返回 `Result`，忽略返回值等于丢掉错误，建议总是检查。
+> `open` / `create` 也带 `WINPP_NODISCARD`：忽略返回值会触发编译警告，建议总是检查。
 
 ### 5.2 环境变量（`env.hpp`）
 

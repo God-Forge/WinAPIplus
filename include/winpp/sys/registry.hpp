@@ -30,12 +30,12 @@ public:
     HKEY native() const noexcept { return h_.get(); }
 
     // 打开已存在的键（RegOpenKeyExW）
-    static Result<key> open(HKEY root, string_view subkey,
-                            unsigned long access = KEY_READ);
+    WINPP_NODISCARD static Result<key> open(HKEY root, string_view subkey,
+                                            unsigned long access = KEY_READ);
 
     // 创建或打开键（RegCreateKeyExW）
-    static Result<key> create(HKEY root, string_view subkey,
-                              unsigned long access = KEY_WRITE);
+    WINPP_NODISCARD static Result<key> create(HKEY root, string_view subkey,
+                                              unsigned long access = KEY_WRITE);
 
     WINPP_NODISCARD Result<std::string>  get_string(string_view name) const;
     WINPP_NODISCARD Result<unsigned long> get_dword(string_view name) const;
