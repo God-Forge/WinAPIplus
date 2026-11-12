@@ -23,9 +23,19 @@ echo "复制 CMake 配置"
 mkdir -p "$OUT/cmake"
 cp cmake/WinAPI++Config.cmake "$OUT/cmake/"
 
-echo "复制安装程序"
-cp installer/install.ps1 "$OUT/"
-cp installer/install.bat "$OUT/"
+echo "复制安装程序（C# NativeAOT）"
+if command -v dotnet >/dev/null 2>&1; then
+    ( cd installer-cs && dotnet publish -c Release -r win-x64 --self-contained true \
+        -p:PublishAot=true -o out > /dev/null 2>&1 )
+fi
+if [ -f installer-cs/out/WinAPPSetup.exe ]; then
+    cp installer-cs/out/WinAPPSetup.exe "$OUT/"
+    echo "已打包 WinAPPSetup.exe"
+else
+    echo "警告：C# 安装器不可用，回退到 PowerShell 脚本"
+    cp installer/install.ps1 "$OUT/"
+    cp installer/install.bat "$OUT/"
+fi
 
 echo "复制示例源码"
 mkdir -p "$OUT/examples"

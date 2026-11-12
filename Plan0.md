@@ -949,6 +949,25 @@ MinGW 侧实现要点：
 
 **下一步**：项目功能已覆盖 Plan0 全部里程碑（M0–M7），后续可考虑：`find_package` 安装导出、CI 流水线、位图与路径支持。
 
+### 11.6 安装器重构记录（2026-11-12）
+
+**背景**：PowerShell 安装脚本受编码与执行策略影响，体验不佳。
+
+**方案**：用 C# 重写安装器，**NativeAOT** 发布为原生 exe，不依赖 .NET 运行时。
+
+| 项 | 结果 |
+| --- | --- |
+| 界面 | Win32 原生控件（STATIC / EDIT / BUTTON / PROGRESS_CLASS），不用 WinForms（AOT 不支持） |
+| 产物 | `WinAPPSetup.exe`，约 1.3 MB，单文件原生 |
+| 命令行 | `--silent` / `--dir` / `--no-env` / `--force` / `--help` |
+| 逻辑 | 与 PowerShell 版一致：复制文件、设 `WINPP_HOME`、检测 VS / Dev-C++ / RedPanda、生成 `.dev` 与 `.vcxproj` |
+| 验证 | 静默安装、GUI 启动、生成项目编译运行均通过 |
+
+**取舍**
+
+- 不用 WinForms：NativeAOT 不支持，改为直接 P/Invoke `user32` / `comctl32` 绘制界面。
+- 保留 PowerShell 脚本作为回退：`package.sh` 在 `dotnet` 不可用时自动退回。
+
 ---
 
 ## 12. 决策记录（已定稿）

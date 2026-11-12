@@ -2,7 +2,7 @@
 
 把 Win32 API 包成「现代 C++ 该有的样子」——RAII 管资源、Result 管错误、UTF-8 管字符串、原生句柄随时可拿。
 
-设计文档见 [Plan0.md](Plan0.md)。
+设计文档见 [Plan0.md](Plan0.md)，逐函数 API 参考（参数 / 返回值 / 作用 / 位置）见 [docs/API.md](docs/API.md)。
 
 ---
 
@@ -44,23 +44,36 @@
 
 ## 安装（静态库分发）
 
-### 方式一：安装包（推荐给 IDE 用户）
+### 方式一：图形化安装器（推荐）
 
-1. 解压 `WinAPI++-1.0.0-win64.zip`
-2. 双击 `install.bat`（或右键 `install.ps1` → 用 PowerShell 运行）
-3. 安装程序会：
-   - 复制头文件与静态库到 `%LOCALAPPDATA%\WinAPI++`
-   - 设置用户环境变量 `WINPP_HOME`
-   - **检测 Visual Studio / Dev-C++ / RedPanda-C++**
-   - 在 `%LOCALAPPDATA%\WinAPI++\examples` 生成可直接打开的示例项目
+解压 `WinAPI++-1.0.0-win64.zip`，双击 **`WinAPPSetup.exe`**。
 
-可选参数：
+- 原生可执行文件（NativeAOT 编译，**不依赖 .NET 运行时**）
+- 自动检测 Visual Studio / Dev-C++ / RedPanda-C++
+- 一键安装并在 `examples` 下生成可直接打开的示例项目
 
-```powershell
-.\install.ps1 -InstallDir "D:\WinAPI++"   # 自定义安装目录
-.\install.ps1 -NoEnv                      # 不设置环境变量
-.\install.ps1 -Force                      # 覆盖已有目录不询问
+命令行同样可用（适合脚本或静默部署）：
+
+```bat
+WinAPPSetup.exe                         :: 启动图形界面
+WinAPPSetup.exe --silent                :: 静默安装到默认目录
+WinAPPSetup.exe --dir "D:\WinAPI++"     :: 指定安装目录
+WinAPPSetup.exe --no-env                :: 不设置 WINPP_HOME
+WinAPPSetup.exe --force                 :: 覆盖已存在目录
+WinAPPSetup.exe --help                  :: 查看帮助
 ```
+
+退出码：`0` 成功，`1` 安装失败，`2` 参数错误。
+
+安装内容：
+
+| 位置 | 说明 |
+| --- | --- |
+| `%LOCALAPPDATA%\WinAPI++\include` | 头文件 |
+| `%LOCALAPPDATA%\WinAPI++\lib\mingw-ucrt-x64` | MinGW 静态库 |
+| `%LOCALAPPDATA%\WinAPI++\lib\msvc-x64` | MSVC 静态库 |
+| `%LOCALAPPDATA%\WinAPI++\examples` | 生成好的 `.dev` / `.vcxproj` 示例项目 |
+| `WINPP_HOME`（用户环境变量） | 指向安装目录 |
 
 ### 方式二：源码构建静态库
 
@@ -205,6 +218,7 @@ include/winpp/
 src/                     库模式编译单元
 tests/                   单元测试（26 用例 / 98 断言）
 scripts/                 本机构建验证脚本
+docs/                    API 参考（API.md：逐函数参数 / 返回值 / 作用 / 位置）
 third_party/             测试框架
 ```
 
