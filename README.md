@@ -75,6 +75,39 @@ WinAPPSetup.exe --help                  :: 查看帮助
 | `%LOCALAPPDATA%\WinAPI++\examples` | 生成好的 `.dev` / `.vcxproj` 示例项目 |
 | `WINPP_HOME`（用户环境变量） | 指向安装目录 |
 
+#### 单文件编译（IDE 注入，类 EGE）
+
+安装时勾选「注入到 IDE」，安装器会：
+
+1. 把 `winpp/` 头文件复制到 **RedPanda-C++ 的 MinGW include 目录**（`mingw64/include/winpp`）
+2. 向 RedPanda 的 `autolink.json` 追加一条链接规则
+
+之后在 IDE 里**新建一个 `.cpp` 直接编译**，不用建项目：
+
+```cpp
+#include <winpp/winpp.hpp>
+
+int main() {
+    winpp::ui::window_options opts;
+    opts.title = "单文件测试";
+    auto w = winpp::ui::window::create(opts);
+    if (!w) return 1;
+    w.value().show();
+    return w.value().run();
+}
+```
+
+> **原理**：既不指定 `WINPP_HEADER_ONLY` 也不指定 `WINPP_STATIC`/`WINPP_USE_SHARED` 时，`export.hpp` 会自动判定为 **header-only**，所有实现内联编译，因此单文件无需链接预编译库，也避免不同标准下 `string_view` 的 ABI 差异。
+
+**注入的两个前提**：
+
+| 前提 | 说明 |
+| --- | --- |
+| 管理员权限 | 写入 `C:\Program Files\RedPanda-Cpp\mingw64\include` 需要 |
+| 关闭 RedPanda-C++ | `autolink.json` 会被 IDE 独占锁定，运行中无法写入 |
+
+关闭 IDE 并以管理员身份运行安装器即可完成注入。
+
 ### 方式二：源码构建静态库
 
 ```bash

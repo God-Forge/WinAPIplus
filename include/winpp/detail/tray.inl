@@ -22,7 +22,7 @@ inline Result<void> tray_icon::add(HWND owner, unsigned int id, string_view tool
     data_.uID = id;
     data_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     data_.uCallbackMessage = WM_APP + 1;
-    data_.hIcon = (icon != nullptr) ? icon : ::LoadIconW(nullptr, IDI_APPLICATION);
+    data_.hIcon = (icon != nullptr) ? icon : ::LoadIconW(nullptr, MAKEINTRESOURCEW(32512));  // IDI_APPLICATION
 
     const winpp::wide_string wtip(tooltip);
     ::lstrcpynW(data_.szTip, wtip.c_str(), 128);

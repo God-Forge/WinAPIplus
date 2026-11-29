@@ -69,6 +69,8 @@ else()
         target_compile_definitions(winpp INTERFACE WINPP_USE_SHARED)
     else()
         add_library(winpp STATIC ${WINPP_SOURCES})
+        # 静态库使用者需要 WINPP_STATIC，否则头文件会自动退回 header-only
+        target_compile_definitions(winpp PUBLIC WINPP_STATIC)
     endif()
 
     target_include_directories(winpp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

@@ -21,6 +21,9 @@ static class Native
     public const int ES_LEFT = 0x0000;
 
     public const int BS_PUSHBUTTON = 0x00000000;
+    public const int BS_AUTOCHECKBOX = 0x00000003;
+    public const int BM_GETCHECK = 0x00F0;
+    public const int BM_SETCHECK = 0x00F1;
 
     public const int SS_LEFT = 0x00000000;
     public const int SS_LEFTNOWORDWRAP = 0x0000000C;

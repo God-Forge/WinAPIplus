@@ -2,7 +2,15 @@
 setlocal
 rem vcvars64.bat is broken on this machine, set toolchain env manually.
 set VSROOT=C:\Program Files\Microsoft Visual Studio\18\Community
-set MSVCVER=14.51.36231
+
+rem pick the newest MSVC toolset (old versions are removed after VS update)
+set MSVCVER=
+for /f "delims=" %%i in ('dir /b /ad "%VSROOT%\VC\Tools\MSVC" 2^>nul ^| sort') do set MSVCVER=%%i
+if "%MSVCVER%"=="" (
+  echo [FAIL] MSVC toolset not found: %VSROOT%\VC\Tools\MSVC
+  exit /b 1
+)
+
 set MSVC=%VSROOT%\VC\Tools\MSVC\%MSVCVER%
 set SDK=C:\Program Files (x86)\Windows Kits\10
 set SDKVER=10.0.26100.0
@@ -37,7 +45,7 @@ if errorlevel 1 (
 echo === [2/3] MSVC c++17 static ===
 if not exist "%T%\libobj" mkdir "%T%\libobj"
 pushd "%ROOT%\src"
-cl %FLAGS% %DEFS% /c *.cpp /Fo:"%T%\libobj\\" > "%T%\st.log" 2>&1
+cl %FLAGS% %DEFS% /DWINPP_STATIC /c *.cpp /Fo:"%T%\libobj\\" > "%T%\st.log" 2>&1
 popd
 if errorlevel 1 (
   echo [FAIL] static compile

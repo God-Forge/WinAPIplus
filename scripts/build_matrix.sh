@@ -41,23 +41,31 @@ for STD in c++11 c++17 c++23; do
     report "MinGW $STD  header-only" $?
 
     # ---------- static ----------
-    "$GXX" $BASE -c src/error.cpp -o "$T/error-$STD.o" > "$T/st-$STD.log" 2>&1 \
-        && "$GXX" $BASE -c src/string.cpp -o "$T/string-$STD.o" >> "$T/st-$STD.log" 2>&1 \
-        && "$GXX" $BASE -c src/fs.cpp -o "$T/fs-$STD.o" >> "$T/st-$STD.log" 2>&1 \
-        && "$GXX" $BASE -c src/process.cpp -o "$T/process-$STD.o" >> "$T/st-$STD.log" 2>&1 \
-        && "$GXX" $BASE -c src/registry.cpp -o "$T/registry-$STD.o" >> "$T/st-$STD.log" 2>&1 \
-        && "$GXX" $BASE -c src/env.cpp -o "$T/env-$STD.o" >> "$T/st-$STD.log" 2>&1 \
-        && "$GXX" $BASE -c src/time.cpp -o "$T/time-$STD.o" >> "$T/st-$STD.log" 2>&1 \
-        && "$GXX" $BASE -c src/clipboard.cpp -o "$T/clipboard-$STD.o" >> "$T/st-$STD.log" 2>&1 \
+    "$GXX" $BASE -DWINPP_STATIC -c src/error.cpp -o "$T/error-$STD.o" > "$T/st-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_STATIC -c src/string.cpp -o "$T/string-$STD.o" >> "$T/st-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_STATIC -c src/fs.cpp -o "$T/fs-$STD.o" >> "$T/st-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_STATIC -c src/process.cpp -o "$T/process-$STD.o" >> "$T/st-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_STATIC -c src/registry.cpp -o "$T/registry-$STD.o" >> "$T/st-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_STATIC -c src/env.cpp -o "$T/env-$STD.o" >> "$T/st-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_STATIC -c src/time.cpp -o "$T/time-$STD.o" >> "$T/st-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_STATIC -c src/clipboard.cpp -o "$T/clipboard-$STD.o" >> "$T/st-$STD.log" 2>&1 \
         && "$AR" rcs "$T/libwinpp-$STD.a" "$T/error-$STD.o" "$T/string-$STD.o" "$T/fs-$STD.o" "$T/process-$STD.o" "$T/registry-$STD.o" "$T/env-$STD.o" "$T/time-$STD.o" "$T/clipboard-$STD.o" >> "$T/st-$STD.log" 2>&1 \
-        && "$GXX" $BASE -I third_party $TESTS "$T/libwinpp-$STD.a" -o "$T/st-$STD.exe" $LIBS >> "$T/st-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_STATIC -I third_party $TESTS "$T/libwinpp-$STD.a" -o "$T/st-$STD.exe" $LIBS >> "$T/st-$STD.log" 2>&1 \
         && "./$T/st-$STD.exe" > /dev/null 2>&1
     report "MinGW $STD  static" $?
 
     # ---------- shared ----------
-    "$GXX" $BASE -DWINPP_BUILD_SHARED -shared -o "$T/winpp-$STD.dll" \
-        "$T/error-$STD.o" "$T/string-$STD.o" "$T/fs-$STD.o" "$T/process-$STD.o" "$T/registry-$STD.o" "$T/env-$STD.o" "$T/time-$STD.o" "$T/clipboard-$STD.o" $LIBS \
-        -Wl,--out-implib,"$T/libwinpp-$STD.dll.a" > "$T/sh-$STD.log" 2>&1 \
+    "$GXX" $BASE -DWINPP_BUILD_SHARED -c src/error.cpp -o "$T/sherror-$STD.o" > "$T/sh-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_BUILD_SHARED -c src/string.cpp -o "$T/shstring-$STD.o" >> "$T/sh-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_BUILD_SHARED -c src/fs.cpp -o "$T/shfs-$STD.o" >> "$T/sh-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_BUILD_SHARED -c src/process.cpp -o "$T/shprocess-$STD.o" >> "$T/sh-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_BUILD_SHARED -c src/registry.cpp -o "$T/shregistry-$STD.o" >> "$T/sh-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_BUILD_SHARED -c src/env.cpp -o "$T/shenv-$STD.o" >> "$T/sh-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_BUILD_SHARED -c src/time.cpp -o "$T/shtime-$STD.o" >> "$T/sh-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_BUILD_SHARED -c src/clipboard.cpp -o "$T/shclipboard-$STD.o" >> "$T/sh-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_BUILD_SHARED -shared -o "$T/winpp-$STD.dll" \
+            "$T/sherror-$STD.o" "$T/shstring-$STD.o" "$T/shfs-$STD.o" "$T/shprocess-$STD.o" "$T/shregistry-$STD.o" "$T/shenv-$STD.o" "$T/shtime-$STD.o" "$T/shclipboard-$STD.o" $LIBS \
+            -Wl,--out-implib,"$T/libwinpp-$STD.dll.a" >> "$T/sh-$STD.log" 2>&1 \
         && "$GXX" $BASE -DWINPP_USE_SHARED -I third_party $TESTS "$T/libwinpp-$STD.dll.a" \
             -o "$T/sh-$STD.exe" $LIBS >> "$T/sh-$STD.log" 2>&1 \
         && "./$T/sh-$STD.exe" > /dev/null 2>&1

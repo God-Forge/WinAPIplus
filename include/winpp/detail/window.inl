@@ -116,7 +116,7 @@ inline Result<window> window::create(const window_options& opts) {
         wc.style = CS_HREDRAW | CS_VREDRAW;
         wc.lpfnWndProc = &window::wnd_proc;
         wc.hInstance = hInst;
-        wc.hCursor = ::LoadCursorW(nullptr, IDC_ARROW);
+        wc.hCursor = ::LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));  // IDC_ARROW
         wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
         wc.lpszClassName = detail::window_class_name();
         if (::RegisterClassExW(&wc) == 0) {

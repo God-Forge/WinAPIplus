@@ -18,6 +18,7 @@ sealed class Gui
     private static IntPtr _progress;
     private static IntPtr _logBox;
     private static IntPtr _ideText;
+    private static IntPtr _chkInject;
 
     private static Installer? _installer;
     private static Options? _options;
@@ -30,6 +31,7 @@ sealed class Gui
     private const int IdLog = 1005;
     private const int IdIde = 1006;
     private const int IdLabel = 1007;
+    private const int IdInject = 1008;
 
     public static int Run(string packageRoot, Options options)
     {
@@ -120,20 +122,25 @@ sealed class Gui
             546, 40, 100, 26, IdBrowse);
 
         _ideText = Create(hwnd, hInst, "STATIC", "", Native.SS_LEFT,
-            16, 78, 640, 110, IdIde);
+            16, 78, 640, 96, IdIde);
+
+        _chkInject = Create(hwnd, hInst, "BUTTON",
+            "注入到 IDE：复制头文件并写 autolink.json，单文件可直接编译（需管理员权限）",
+            Native.BS_AUTOCHECKBOX, 16, 180, 640, 22, IdInject);
+        Native.SendMessageW(_chkInject, Native.BM_SETCHECK, (IntPtr)1, IntPtr.Zero);
 
         _btnInstall = Create(hwnd, hInst, "BUTTON", "开始安装", Native.BS_PUSHBUTTON,
-            16, 198, 130, 34, IdInstall);
+            16, 210, 130, 34, IdInstall);
 
         _progress = Create(hwnd, hInst, "msctls_progress32", "", 0,
-            16, 244, 640, 18, IdProgress);
+            16, 252, 640, 18, IdProgress);
 
         _logBox = Create(hwnd, hInst, "EDIT", "",
             Native.WS_BORDER | Native.WS_VSCROLL | Native.ES_MULTILINE
             | Native.ES_READONLY | Native.ES_AUTOVSCROLL,
-            16, 274, 640, 252, IdLog);
+            16, 282, 640, 244, IdLog);
 
-        foreach (var h in new[] { _editPath, _btnBrowse, _ideText, _btnInstall, _progress, _logBox })
+        foreach (var h in new[] { _editPath, _btnBrowse, _ideText, _chkInject, _btnInstall, _progress, _logBox })
         {
             Native.SendMessageW(h, Native.WM_SETFONT, font, (IntPtr)1);
         }
@@ -202,6 +209,10 @@ sealed class Gui
 
         Native.EnableWindow(_btnInstall, false);
         Native.EnableWindow(_btnBrowse, false);
+
+        var injectCheck = Native.SendMessageW(_chkInject, Native.BM_GETCHECK, IntPtr.Zero, IntPtr.Zero);
+        _options.Inject = injectCheck != IntPtr.Zero;
+
         LogBuffer.Clear();
         Native.SetWindowTextW(_logBox, "");
 

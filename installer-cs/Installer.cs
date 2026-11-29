@@ -66,6 +66,11 @@ sealed class Installer
             Progress?.Invoke(75, 100);
 
             GenerateProjects(result.Ides);
+
+            if (_options.Inject)
+            {
+                InjectIntoIdes(result.Ides);
+            }
             Progress?.Invoke(100, 100);
 
             result.Success = true;
@@ -77,6 +82,172 @@ sealed class Installer
             result.Message = ex.Message;
         }
         return result;
+    }
+
+    // ---------------------------------------------------------------
+    // IDE 注入：复制头文件 + RedPanda autolink.json
+    // ---------------------------------------------------------------
+    private void InjectIntoIdes(List<IdeInfo> ides)
+    {
+        var redPanda = ides.Find(i => i.Name == "RedPanda-C++");
+        if (redPanda is { Found: true })
+        {
+            var ok = InjectRedPanda(redPanda.Path, out var message);
+            Log?.Invoke((ok ? "[+] " : "[!] ") + message);
+
+            var altOk = UpdateAutolink(out var altMessage);
+            Log?.Invoke((altOk ? "[+] " : "[!] ") + altMessage);
+        }
+
+        var devCpp = ides.Find(i => i.Name == "Dev-C++");
+        if (devCpp is { Found: true })
+        {
+            var ok = InjectDevCpp(devCpp.Path, out var message);
+            Log?.Invoke((ok ? "[+] " : "[!] ") + message);
+        }
+    }
+
+    private bool InjectRedPanda(string redPandaPath, out string message)
+    {
+        try
+        {
+            var mingwInclude = Path.Combine(redPandaPath, "mingw64", "include");
+            if (!Directory.Exists(mingwInclude))
+            {
+                message = $"未找到 {mingwInclude}";
+                return false;
+            }
+
+            var src = Path.Combine(_options.InstallDir, "include", "winpp");
+            var dst = Path.Combine(mingwInclude, "winpp");
+            CopyDirectory(src, dst);
+            message = $"头文件已注入：{dst}";
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            message = "权限不足，请以管理员身份运行安装器";
+            return false;
+        }
+        catch (Exception ex)
+        {
+            message = ex.Message;
+            return false;
+        }
+    }
+
+    private bool InjectDevCpp(string devCppPath, out string message)
+    {
+        // Dev-C++ 5.x 没有 autolink 机制，只复制头文件到它的 MinGW include
+        try
+        {
+            var mingwInclude = Path.Combine(devCppPath, "MinGW64", "include");
+            if (!Directory.Exists(mingwInclude))
+                mingwInclude = Path.Combine(devCppPath, "MinGW", "include");
+            if (!Directory.Exists(mingwInclude))
+            {
+                message = "未找到 Dev-C++ 的 MinGW include 目录";
+                return false;
+            }
+
+            var src = Path.Combine(_options.InstallDir, "include", "winpp");
+            var dst = Path.Combine(mingwInclude, "winpp");
+            CopyDirectory(src, dst);
+            message = $"头文件已注入：{dst}";
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            message = "权限不足，请以管理员身份运行安装器";
+            return false;
+        }
+        catch (Exception ex)
+        {
+            message = ex.Message;
+            return false;
+        }
+    }
+
+    /// <summary>向 RedPanda 的 autolink.json 追加 winpp 条目（单文件编译自动链接）。</summary>
+    private static bool UpdateAutolink(out string message)
+    {
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var path = Path.Combine(appData, "RedPandaIDE", "autolink.json");
+        if (!File.Exists(path))
+        {
+            message = $"未找到 autolink.json（{path}）";
+            return false;
+        }
+
+        FileStream fs;
+        try
+        {
+            fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+        }
+        catch (IOException)
+        {
+            message = "autolink.json 被占用（RedPanda-C++ 可能正在运行），请关闭后重试";
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            message = "无法打开 autolink.json（RedPanda-C++ 可能正在运行并独占文件）：请关闭 IDE 后重试，或以管理员身份运行";
+            return false;
+        }
+
+        try
+        {
+            string text;
+            using (var reader = new StreamReader(fs, Encoding.UTF8, false, 1024, leaveOpen: true))
+            {
+                text = reader.ReadToEnd();
+            }
+
+            if (text.Contains("winpp/winpp.hpp", StringComparison.Ordinal))
+            {
+                message = "autolink.json 已包含 winpp 条目";
+                return true;
+            }
+
+            var idx = text.LastIndexOf(']');
+            if (idx < 0)
+            {
+                message = "autolink.json 格式异常";
+                return false;
+            }
+
+            const string entry =
+                "\n    {\n        \"header\": \"winpp/winpp.hpp\",\n" +
+                "        \"links\": \"-lgdi32 -lshell32 -ladvapi32 -lole32 -luser32\"\n    }";
+
+            var before = text.Substring(0, idx).TrimEnd();
+            var after = text.Substring(idx);
+            var needsComma = before.Length > 0 && before[before.Length - 1] != '[';
+
+            var bytes = new UTF8Encoding(false).GetBytes(
+                before + (needsComma ? "," : "") + entry + "\n" + after);
+            fs.SetLength(0);
+            fs.Position = 0;
+            fs.Write(bytes, 0, bytes.Length);
+            fs.Flush();
+
+            message = "已写入 autolink.json（RedPanda 单文件编译将自动链接）";
+            return true;
+        }
+        catch (IOException)
+        {
+            message = "写入 autolink.json 失败（RedPanda-C++ 可能正在运行），请关闭后重试";
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            message = "无法写入 autolink.json：请关闭 RedPanda-C++ 后重试，或以管理员身份运行";
+            return false;
+        }
+        finally
+        {
+            fs.Dispose();
+        }
     }
 
     private void PrepareDirectory()

@@ -13,6 +13,9 @@ sealed class Options
     public bool ShowHelp { get; set; }
     public bool Gui { get; set; }
 
+    /// <summary>是否注入到 IDE（RedPanda 单文件编译支持），默认开启。</summary>
+    public bool Inject { get; set; } = true;
+
     public static Options Parse(string[] args)
     {
         var o = new Options();
@@ -30,6 +33,12 @@ sealed class Options
                     break;
                 case "--no-env":
                     o.NoEnv = true;
+                    break;
+                case "--inject":
+                    o.Inject = true;
+                    break;
+                case "--no-inject":
+                    o.Inject = false;
                     break;
                 case "--force":
                 case "-f":
@@ -63,8 +72,15 @@ sealed class Options
           WinAPPSetup.exe --silent        静默安装（使用默认目录）
           WinAPPSetup.exe --dir <路径>    指定安装目录
           WinAPPSetup.exe --no-env        不设置 WINPP_HOME 环境变量
+          WinAPPSetup.exe --no-inject     不注入 IDE（默认注入，单文件可编译）
           WinAPPSetup.exe --force         覆盖已存在的目录
           WinAPPSetup.exe --help          显示本帮助
+
+        注入说明:
+          注入会把 winpp 头文件复制到 RedPanda-C++ 的 MinGW include 目录，
+          并写入 RedPanda 的 autolink.json。之后在 IDE 里新建单个 .cpp，
+          直接 #include <winpp/winpp.hpp> 即可编译，无需建项目。
+          注意：写入 Program Files 需要管理员权限。
 
         退出码:
           0  成功
