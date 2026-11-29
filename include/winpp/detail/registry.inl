@@ -17,27 +17,27 @@
 namespace winpp {
 namespace sys {
 
-WINPP_INLINE key::key(key&& other) noexcept : h_(std::move(other.h_)) {}
+WINPP_INLINE Key::Key(Key&& other) noexcept : m_hKey(std::move(other.m_hKey)) {}
 
-WINPP_INLINE key& key::operator=(key&& other) noexcept {
-    if (this != &other) h_ = std::move(other.h_);
+WINPP_INLINE Key& Key::operator=(Key&& other) noexcept {
+    if (this != &other) m_hKey = std::move(other.m_hKey);
     return *this;
 }
 
-WINPP_INLINE key::~key() {}
+WINPP_INLINE Key::~Key() {}
 
-WINPP_INLINE Result<key> key::open(HKEY root, string_view subkey, unsigned long access) {
-    const winpp::wide_string wsub(subkey);
+WINPP_INLINE Result<Key> Key::Open(HKEY root, StringView subkey, unsigned long access) {
+    const winpp::WideString wsub(subkey);
     HKEY h = nullptr;
     const LONG rc = ::RegOpenKeyExW(root, wsub.c_str(), 0, static_cast<DWORD>(access), &h);
     if (rc != ERROR_SUCCESS) {
-        return winpp::error(static_cast<unsigned long>(rc), "RegOpenKeyExW");
+        return winpp::Error(static_cast<unsigned long>(rc), "RegOpenKeyExW");
     }
-    return key(h);
+    return Key(h);
 }
 
-WINPP_INLINE Result<key> key::create(HKEY root, string_view subkey, unsigned long access) {
-    const winpp::wide_string wsub(subkey);
+WINPP_INLINE Result<Key> Key::Create(HKEY root, StringView subkey, unsigned long access) {
+    const winpp::WideString wsub(subkey);
     HKEY h = nullptr;
     DWORD disposition = 0;
     const LONG rc = ::RegCreateKeyExW(root, wsub.c_str(), 0, nullptr,
@@ -45,106 +45,106 @@ WINPP_INLINE Result<key> key::create(HKEY root, string_view subkey, unsigned lon
                                       static_cast<DWORD>(access), nullptr,
                                       &h, &disposition);
     if (rc != ERROR_SUCCESS) {
-        return winpp::error(static_cast<unsigned long>(rc), "RegCreateKeyExW");
+        return winpp::Error(static_cast<unsigned long>(rc), "RegCreateKeyExW");
     }
-    return key(h);
+    return Key(h);
 }
 
-WINPP_INLINE Result<std::string> key::get_string(string_view name) const {
-    if (!h_.valid()) return winpp::error(6u, "key::get_string");
+WINPP_INLINE Result<std::string> Key::GetString(StringView name) const {
+    if (!m_hKey.IsValid()) return winpp::Error(6u, "Key::GetString");
 
-    const winpp::wide_string wname(name);
+    const winpp::WideString wname(name);
     DWORD type = 0;
-    DWORD size = 0;
-    LONG rc = ::RegQueryValueExW(h_.get(), wname.c_str(), nullptr, &type, nullptr, &size);
+    DWORD GetSize = 0;
+    LONG rc = ::RegQueryValueExW(m_hKey.Get(), wname.c_str(), nullptr, &type, nullptr, &GetSize);
     if (rc != ERROR_SUCCESS) {
-        return winpp::error(static_cast<unsigned long>(rc), "RegQueryValueExW");
+        return winpp::Error(static_cast<unsigned long>(rc), "RegQueryValueExW");
     }
     if (type != REG_SZ && type != REG_EXPAND_SZ) {
-        return winpp::error(0u, "值类型不是字符串");
+        return winpp::Error(0u, "值类型不是字符串");
     }
 
-    std::wstring buf(static_cast<std::size_t>(size) / sizeof(wchar_t) + 1, L'\0');
+    std::wstring buf(static_cast<std::size_t>(GetSize) / sizeof(wchar_t) + 1, L'\0');
     DWORD real_size = static_cast<DWORD>(buf.size() * sizeof(wchar_t));
-    rc = ::RegQueryValueExW(h_.get(), wname.c_str(), nullptr, &type,
+    rc = ::RegQueryValueExW(m_hKey.Get(), wname.c_str(), nullptr, &type,
                             reinterpret_cast<LPBYTE>(&buf[0]), &real_size);
     if (rc != ERROR_SUCCESS) {
-        return winpp::error(static_cast<unsigned long>(rc), "RegQueryValueExW");
+        return winpp::Error(static_cast<unsigned long>(rc), "RegQueryValueExW");
     }
     buf.resize(static_cast<std::size_t>(real_size) / sizeof(wchar_t));
     while (!buf.empty() && buf.back() == L'\0') buf.pop_back();
-    return winpp::to_utf8(winpp::wstring_view(buf.data(), buf.size()));
+    return winpp::ToUtf8(winpp::WStringView(buf.data(), buf.size()));
 }
 
-WINPP_INLINE Result<unsigned long> key::get_dword(string_view name) const {
-    if (!h_.valid()) return winpp::error(6u, "key::get_dword");
+WINPP_INLINE Result<unsigned long> Key::GetDword(StringView name) const {
+    if (!m_hKey.IsValid()) return winpp::Error(6u, "Key::GetDword");
 
-    const winpp::wide_string wname(name);
+    const winpp::WideString wname(name);
     DWORD type = 0;
-    DWORD value = 0;
-    DWORD size = sizeof(value);
-    const LONG rc = ::RegQueryValueExW(h_.get(), wname.c_str(), nullptr, &type,
-                                       reinterpret_cast<LPBYTE>(&value), &size);
+    DWORD Value = 0;
+    DWORD GetSize = sizeof(Value);
+    const LONG rc = ::RegQueryValueExW(m_hKey.Get(), wname.c_str(), nullptr, &type,
+                                       reinterpret_cast<LPBYTE>(&Value), &GetSize);
     if (rc != ERROR_SUCCESS) {
-        return winpp::error(static_cast<unsigned long>(rc), "RegQueryValueExW");
+        return winpp::Error(static_cast<unsigned long>(rc), "RegQueryValueExW");
     }
-    if (type != REG_DWORD) return winpp::error(0u, "值类型不是 DWORD");
-    return static_cast<unsigned long>(value);
+    if (type != REG_DWORD) return winpp::Error(0u, "值类型不是 DWORD");
+    return static_cast<unsigned long>(Value);
 }
 
-WINPP_INLINE Result<void> key::set_string(string_view name, string_view value) {
-    if (!h_.valid()) return winpp::error(6u, "key::set_string");
+WINPP_INLINE Result<void> Key::SetString(StringView name, StringView Value) {
+    if (!m_hKey.IsValid()) return winpp::Error(6u, "Key::SetString");
 
-    const winpp::wide_string wname(name);
-    const winpp::wide_string wvalue(value);
-    const DWORD size = static_cast<DWORD>((wvalue.str().size() + 1) * sizeof(wchar_t));
-    const LONG rc = ::RegSetValueExW(h_.get(), wname.c_str(), 0, REG_SZ,
-                                     reinterpret_cast<const BYTE*>(wvalue.c_str()), size);
+    const winpp::WideString wname(name);
+    const winpp::WideString wvalue(Value);
+    const DWORD GetSize = static_cast<DWORD>((wvalue.str().size() + 1) * sizeof(wchar_t));
+    const LONG rc = ::RegSetValueExW(m_hKey.Get(), wname.c_str(), 0, REG_SZ,
+                                     reinterpret_cast<const BYTE*>(wvalue.c_str()), GetSize);
     if (rc != ERROR_SUCCESS) {
-        return winpp::error(static_cast<unsigned long>(rc), "RegSetValueExW");
+        return winpp::Error(static_cast<unsigned long>(rc), "RegSetValueExW");
     }
     return Result<void>();
 }
 
-WINPP_INLINE Result<void> key::set_dword(string_view name, unsigned long value) {
-    if (!h_.valid()) return winpp::error(6u, "key::set_dword");
+WINPP_INLINE Result<void> Key::SetDword(StringView name, unsigned long Value) {
+    if (!m_hKey.IsValid()) return winpp::Error(6u, "Key::SetDword");
 
-    const winpp::wide_string wname(name);
-    const DWORD v = static_cast<DWORD>(value);
-    const LONG rc = ::RegSetValueExW(h_.get(), wname.c_str(), 0, REG_DWORD,
+    const winpp::WideString wname(name);
+    const DWORD v = static_cast<DWORD>(Value);
+    const LONG rc = ::RegSetValueExW(m_hKey.Get(), wname.c_str(), 0, REG_DWORD,
                                      reinterpret_cast<const BYTE*>(&v), sizeof(v));
     if (rc != ERROR_SUCCESS) {
-        return winpp::error(static_cast<unsigned long>(rc), "RegSetValueExW");
+        return winpp::Error(static_cast<unsigned long>(rc), "RegSetValueExW");
     }
     return Result<void>();
 }
 
-WINPP_INLINE Result<void> key::remove_value(string_view name) {
-    if (!h_.valid()) return winpp::error(6u, "key::remove_value");
-    const winpp::wide_string wname(name);
-    const LONG rc = ::RegDeleteValueW(h_.get(), wname.c_str());
+WINPP_INLINE Result<void> Key::RemoveValue(StringView name) {
+    if (!m_hKey.IsValid()) return winpp::Error(6u, "Key::RemoveValue");
+    const winpp::WideString wname(name);
+    const LONG rc = ::RegDeleteValueW(m_hKey.Get(), wname.c_str());
     if (rc != ERROR_SUCCESS) {
-        return winpp::error(static_cast<unsigned long>(rc), "RegDeleteValueW");
+        return winpp::Error(static_cast<unsigned long>(rc), "RegDeleteValueW");
     }
     return Result<void>();
 }
 
-WINPP_INLINE Result<void> key::remove_subkey(string_view subkey) {
-    if (!h_.valid()) return winpp::error(6u, "key::remove_subkey");
-    const winpp::wide_string wsub(subkey);
-    const LONG rc = ::RegDeleteKeyW(h_.get(), wsub.c_str());
+WINPP_INLINE Result<void> Key::RemoveSubkey(StringView subkey) {
+    if (!m_hKey.IsValid()) return winpp::Error(6u, "Key::RemoveSubkey");
+    const winpp::WideString wsub(subkey);
+    const LONG rc = ::RegDeleteKeyW(m_hKey.Get(), wsub.c_str());
     if (rc != ERROR_SUCCESS) {
-        return winpp::error(static_cast<unsigned long>(rc), "RegDeleteKeyW");
+        return winpp::Error(static_cast<unsigned long>(rc), "RegDeleteKeyW");
     }
     return Result<void>();
 }
 
-WINPP_INLINE Result<void> key::remove_tree(string_view subkey) {
-    if (!h_.valid()) return winpp::error(6u, "key::remove_tree");
-    const winpp::wide_string wsub(subkey);
-    const LONG rc = ::RegDeleteTreeW(h_.get(), wsub.c_str());
+WINPP_INLINE Result<void> Key::RemoveTree(StringView subkey) {
+    if (!m_hKey.IsValid()) return winpp::Error(6u, "Key::RemoveTree");
+    const winpp::WideString wsub(subkey);
+    const LONG rc = ::RegDeleteTreeW(m_hKey.Get(), wsub.c_str());
     if (rc != ERROR_SUCCESS) {
-        return winpp::error(static_cast<unsigned long>(rc), "RegDeleteTreeW");
+        return winpp::Error(static_cast<unsigned long>(rc), "RegDeleteTreeW");
     }
     return Result<void>();
 }

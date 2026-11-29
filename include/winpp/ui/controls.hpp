@@ -23,50 +23,50 @@
 namespace winpp {
 namespace ui {
 
-class control {
+class Control {
 public:
-    control() noexcept : hwnd_(nullptr) {}
-    control(control&& other) noexcept;
-    control& operator=(control&& other) noexcept;
-    control(const control&) = delete;
-    control& operator=(const control&) = delete;
-    ~control();
+    Control() noexcept : m_hWnd(nullptr) {}
+    Control(Control&& other) noexcept;
+    Control& operator=(Control&& other) noexcept;
+    Control(const Control&) = delete;
+    Control& operator=(const Control&) = delete;
+    ~Control();
 
-    bool valid() const noexcept;
-    HWND native() const noexcept { return hwnd_; }
+    bool IsValid() const noexcept;
+    HWND GetNative() const noexcept { return m_hWnd; }
 
-    void set_text(string_view text);
-    std::string text() const;
-    void enable(bool on);
-    void show(int cmd = SW_SHOW);
-    void hide() noexcept;
+    void SetText(StringView GetText);
+    std::string GetText() const;
+    void SetEnabled(bool On);
+    void Show(int cmd = SW_SHOW);
+    void Hide() noexcept;
 
 protected:
     void destroy() noexcept;
-    HWND hwnd_;
+    HWND m_hWnd;
 };
 
-class button : public control {
+class Button : public Control {
 public:
-    static Result<button> create(HWND parent, string_view text, int id,
+    static Result<Button> Create(HWND parent, StringView GetText, int id,
                                  int x, int y, int w, int h);
 };
 
-class edit : public control {
+class Edit : public Control {
 public:
-    static Result<edit> create(HWND parent, string_view text, int id,
+    static Result<Edit> Create(HWND parent, StringView GetText, int id,
                                int x, int y, int w, int h);
 };
 
-class listbox : public control {
+class ListBox : public Control {
 public:
-    static Result<listbox> create(HWND parent, int id, int x, int y, int w, int h);
+    static Result<ListBox> Create(HWND parent, int id, int x, int y, int w, int h);
 
-    void        add_item(string_view text);
-    int         count() const;
-    std::string item(int index) const;
-    int         selection() const;
-    void        set_selection(int index);
+    void        AddItem(StringView GetText);
+    int         GetCount() const;
+    std::string GetItem(int index) const;
+    int         GetSelection() const;
+    void        SetSelection(int index);
 };
 
 }  // namespace ui

@@ -1,6 +1,6 @@
 // WinAPI++ 标准垫片（shims）
 //
-// 目标：公共 API 只写 winpp::string_view / winpp::span，
+// 目标：公共 API 只写 winpp::StringView / winpp::span，
 // 三个标准下签名逐字相同。C++17+ 直接别名到标准库，
 // C++11/14 用自研只读视图顶上。
 #pragma once
@@ -33,17 +33,19 @@ namespace winpp {
 #endif
 
 // ---------------------------------------------------------------
-// string_view / wstring_view
+// StringView / WStringView
 // ---------------------------------------------------------------
 #if WINPP_HAS_STRING_VIEW
 
 using std::string_view;
 using std::wstring_view;
+typedef std::string_view StringView;
+typedef std::wstring_view WStringView;
 
 #else  // C++11/14：自研只读视图
 
 template <class CharT>
-class basic_string_view {
+class BasicStringView {
 public:
     typedef CharT                value_type;
     typedef std::size_t          size_type;
@@ -51,13 +53,13 @@ public:
 
     static const size_type npos = static_cast<size_type>(-1);
 
-    basic_string_view() noexcept : data_(0), size_(0) {}
-    basic_string_view(const CharT* s) noexcept
+    BasicStringView() noexcept : data_(0), size_(0) {}
+    BasicStringView(const CharT* s) noexcept
         : data_(s), size_(s ? std::char_traits<CharT>::length(s) : 0) {}
-    basic_string_view(const CharT* s, size_type n) noexcept : data_(s), size_(n) {}
+    BasicStringView(const CharT* s, size_type n) noexcept : data_(s), size_(n) {}
 
     template <class Traits, class Alloc>
-    basic_string_view(const std::basic_string<CharT, Traits, Alloc>& s) noexcept
+    BasicStringView(const std::basic_string<CharT, Traits, Alloc>& s) noexcept
         : data_(s.data()), size_(s.size()) {}
 
     const CharT* data() const noexcept { return data_; }
@@ -77,14 +79,14 @@ public:
     void remove_prefix(size_type n) noexcept { data_ += n; size_ -= n; }
     void remove_suffix(size_type n) noexcept { size_ -= n; }
 
-    basic_string_view substr(size_type pos = 0, size_type n = npos) const noexcept {
+    BasicStringView substr(size_type pos = 0, size_type n = npos) const noexcept {
         if (pos > size_) pos = size_;
         size_type rest = size_ - pos;
         if (n < rest) rest = n;
-        return basic_string_view(data_ + pos, rest);
+        return BasicStringView(data_ + pos, rest);
     }
 
-    int compare(basic_string_view other) const noexcept {
+    int compare(BasicStringView other) const noexcept {
         const size_type n = size_ < other.size_ ? size_ : other.size_;
         const int c = n ? std::char_traits<CharT>::compare(data_, other.data_, n) : 0;
         if (c != 0) return c;
@@ -105,16 +107,16 @@ public:
         return std::basic_string<CharT>(data_, size_);
     }
 
-    friend bool operator==(basic_string_view a, basic_string_view b) noexcept {
+    friend bool operator==(BasicStringView a, BasicStringView b) noexcept {
         if (a.size_ != b.size_) return false;
         if (a.size_ == 0) return true;
         return std::char_traits<CharT>::compare(a.data_, b.data_, a.size_) == 0;
     }
-    friend bool operator!=(basic_string_view a, basic_string_view b) noexcept { return !(a == b); }
-    friend bool operator<(basic_string_view a, basic_string_view b) noexcept { return a.compare(b) < 0; }
-    friend bool operator>(basic_string_view a, basic_string_view b) noexcept { return b < a; }
-    friend bool operator<=(basic_string_view a, basic_string_view b) noexcept { return !(b < a); }
-    friend bool operator>=(basic_string_view a, basic_string_view b) noexcept { return !(a < b); }
+    friend bool operator!=(BasicStringView a, BasicStringView b) noexcept { return !(a == b); }
+    friend bool operator<(BasicStringView a, BasicStringView b) noexcept { return a.compare(b) < 0; }
+    friend bool operator>(BasicStringView a, BasicStringView b) noexcept { return b < a; }
+    friend bool operator<=(BasicStringView a, BasicStringView b) noexcept { return !(b < a); }
+    friend bool operator>=(BasicStringView a, BasicStringView b) noexcept { return !(a < b); }
 
 private:
     const CharT* data_;
@@ -122,10 +124,10 @@ private:
 };
 
 template <class CharT>
-const typename basic_string_view<CharT>::size_type basic_string_view<CharT>::npos;
+const typename BasicStringView<CharT>::size_type BasicStringView<CharT>::npos;
 
-typedef basic_string_view<char>    string_view;
-typedef basic_string_view<wchar_t> wstring_view;
+typedef BasicStringView<char>    StringView;
+typedef BasicStringView<wchar_t> WStringView;
 
 #endif  // WINPP_HAS_STRING_VIEW
 

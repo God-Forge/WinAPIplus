@@ -15,40 +15,40 @@
 namespace winpp {
 namespace sys {
 
-class WINPP_API key {
+class WINPP_API Key {
 public:
-    key() noexcept : h_() {}
-    explicit key(HKEY h) noexcept : h_(h) {}
+    Key() noexcept : m_hKey() {}
+    explicit Key(HKEY h) noexcept : m_hKey(h) {}
 
-    key(key&& other) noexcept;
-    key& operator=(key&& other) noexcept;
-    key(const key&) = delete;
-    key& operator=(const key&) = delete;
-    ~key();
+    Key(Key&& other) noexcept;
+    Key& operator=(Key&& other) noexcept;
+    Key(const Key&) = delete;
+    Key& operator=(const Key&) = delete;
+    ~Key();
 
-    bool valid() const noexcept { return h_.valid(); }
-    HKEY native() const noexcept { return h_.get(); }
+    bool IsValid() const noexcept { return m_hKey.IsValid(); }
+    HKEY GetNative() const noexcept { return m_hKey.Get(); }
 
     // 打开已存在的键（RegOpenKeyExW）
-    WINPP_NODISCARD static Result<key> open(HKEY root, string_view subkey,
+    WINPP_NODISCARD static Result<Key> Open(HKEY root, StringView subkey,
                                             unsigned long access = KEY_READ);
 
     // 创建或打开键（RegCreateKeyExW）
-    WINPP_NODISCARD static Result<key> create(HKEY root, string_view subkey,
+    WINPP_NODISCARD static Result<Key> Create(HKEY root, StringView subkey,
                                               unsigned long access = KEY_WRITE);
 
-    WINPP_NODISCARD Result<std::string>  get_string(string_view name) const;
-    WINPP_NODISCARD Result<unsigned long> get_dword(string_view name) const;
+    WINPP_NODISCARD Result<std::string>  GetString(StringView name) const;
+    WINPP_NODISCARD Result<unsigned long> GetDword(StringView name) const;
 
-    WINPP_NODISCARD Result<void> set_string(string_view name, string_view value);
-    WINPP_NODISCARD Result<void> set_dword(string_view name, unsigned long value);
+    WINPP_NODISCARD Result<void> SetString(StringView name, StringView Value);
+    WINPP_NODISCARD Result<void> SetDword(StringView name, unsigned long Value);
 
-    WINPP_NODISCARD Result<void> remove_value(string_view name);
-    WINPP_NODISCARD Result<void> remove_subkey(string_view subkey);
-    WINPP_NODISCARD Result<void> remove_tree(string_view subkey);
+    WINPP_NODISCARD Result<void> RemoveValue(StringView name);
+    WINPP_NODISCARD Result<void> RemoveSubkey(StringView subkey);
+    WINPP_NODISCARD Result<void> RemoveTree(StringView subkey);
 
 private:
-    winpp::registry_key h_;
+    winpp::RegistryKey m_hKey;
 };
 
 }  // namespace sys

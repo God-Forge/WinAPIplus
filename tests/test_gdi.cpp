@@ -2,46 +2,46 @@
 #include <winpp/winpp.hpp>
 
 WINPP_TEST_CASE("GDI：屏幕 DC 与内存 DC") {
-    auto screen = winpp::gdi::dc::from_window(nullptr);
+    auto screen = winpp::gdi::DeviceContext::FromWindow(nullptr);
     WINPP_CHECK(static_cast<bool>(screen));
     if (!screen) return;
 
-    auto mem = winpp::gdi::dc::create_compatible(screen.value().native());
+    auto mem = winpp::gdi::DeviceContext::CreateCompatible(screen.Value().GetNative());
     WINPP_CHECK(static_cast<bool>(mem));
-    if (mem) WINPP_CHECK(mem.value().valid());
+    if (mem) WINPP_CHECK(mem.Value().IsValid());
 }
 
 WINPP_TEST_CASE("GDI：画笔与画刷") {
-    auto pen = winpp::gdi::create_pen(RGB(255, 0, 0), 2);
-    WINPP_CHECK(static_cast<bool>(pen));
-    if (pen) WINPP_CHECK(pen.value().valid());
+    auto Pen = winpp::gdi::MakePen(RGB(255, 0, 0), 2);
+    WINPP_CHECK(static_cast<bool>(Pen));
+    if (Pen) WINPP_CHECK(Pen.Value().IsValid());
 
-    auto brush = winpp::gdi::create_solid_brush(RGB(0, 120, 215));
-    WINPP_CHECK(static_cast<bool>(brush));
-    if (brush) WINPP_CHECK(brush.value().valid());
+    auto Brush = winpp::gdi::MakeSolidBrush(RGB(0, 120, 215));
+    WINPP_CHECK(static_cast<bool>(Brush));
+    if (Brush) WINPP_CHECK(Brush.Value().IsValid());
 }
 
 WINPP_TEST_CASE("GDI：字体") {
-    auto font = winpp::gdi::create_font("Consolas", 16);
-    WINPP_CHECK(static_cast<bool>(font));
-    if (font) WINPP_CHECK(font.value().valid());
+    auto Font = winpp::gdi::MakeFont("Consolas", 16);
+    WINPP_CHECK(static_cast<bool>(Font));
+    if (Font) WINPP_CHECK(Font.Value().IsValid());
 }
 
 WINPP_TEST_CASE("GDI：绘制操作不崩溃") {
-    auto screen = winpp::gdi::dc::from_window(nullptr);
+    auto screen = winpp::gdi::DeviceContext::FromWindow(nullptr);
     if (!screen) {
         WINPP_CHECK(true);
         return;
     }
 
-    auto mem = winpp::gdi::dc::create_compatible(screen.value().native());
+    auto mem = winpp::gdi::DeviceContext::CreateCompatible(screen.Value().GetNative());
     if (!mem) {
         WINPP_CHECK(true);
         return;
     }
 
-    auto brush = winpp::gdi::create_solid_brush(RGB(0, 120, 215));
-    if (!brush) return;
+    auto Brush = winpp::gdi::MakeSolidBrush(RGB(0, 120, 215));
+    if (!Brush) return;
 
     RECT rc;
     rc.left = 0;
@@ -49,63 +49,63 @@ WINPP_TEST_CASE("GDI：绘制操作不崩溃") {
     rc.right = 100;
     rc.bottom = 50;
 
-    mem.value().fill_rect(rc, brush.value().get());
-    mem.value().set_text_color(RGB(255, 255, 255));
-    mem.value().set_bk_mode(TRANSPARENT);
-    mem.value().text_out(5, 5, "hello");
-    mem.value().text_rect(rc, "centered", DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    mem.value().rectangle(rc);
-    mem.value().line(0, 0, 100, 50);
-    mem.value().ellipse(rc);
+    mem.Value().FillRect(rc, Brush.Value().Get());
+    mem.Value().SetTextColor(RGB(255, 255, 255));
+    mem.Value().SetBkMode(TRANSPARENT);
+    mem.Value().TextOut(5, 5, "hello");
+    mem.Value().TextRect(rc, "centered", DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    mem.Value().DrawRectangle(rc);
+    mem.Value().DrawLine(0, 0, 100, 50);
+    mem.Value().DrawEllipse(rc);
 
     WINPP_CHECK(true);
 }
 
 WINPP_TEST_CASE("GDI：双缓冲") {
-    auto screen = winpp::gdi::dc::from_window(nullptr);
+    auto screen = winpp::gdi::DeviceContext::FromWindow(nullptr);
     if (!screen) {
         WINPP_CHECK(true);
         return;
     }
 
-    auto bb = winpp::gdi::back_buffer::create(screen.value().native(), 200, 100);
+    auto bb = winpp::gdi::BackBuffer::Create(screen.Value().GetNative(), 200, 100);
     WINPP_CHECK(static_cast<bool>(bb));
     if (bb) {
-        WINPP_CHECK(bb.value().valid());
-        bb.value().flush(0, 0);
+        WINPP_CHECK(bb.Value().IsValid());
+        bb.Value().Flush(0, 0);
     }
 }
 
-WINPP_TEST_CASE("GDI：object_selector 自动恢复") {
-    auto screen = winpp::gdi::dc::from_window(nullptr);
+WINPP_TEST_CASE("GDI：ObjectSelector 自动恢复") {
+    auto screen = winpp::gdi::DeviceContext::FromWindow(nullptr);
     if (!screen) {
         WINPP_CHECK(true);
         return;
     }
 
-    auto pen = winpp::gdi::create_pen(RGB(0, 255, 0), 1);
-    if (!pen) return;
+    auto Pen = winpp::gdi::MakePen(RGB(0, 255, 0), 1);
+    if (!Pen) return;
 
     {
-        winpp::gdi::object_selector sel(screen.value().native(), pen.value().get());
-        WINPP_CHECK(sel.old() != nullptr);
+        winpp::gdi::ObjectSelector sel(screen.Value().GetNative(), Pen.Value().Get());
+        WINPP_CHECK(sel.GetOld() != nullptr);
     }
     WINPP_CHECK(true);
 }
 
-WINPP_TEST_CASE("GDI：borrow 不释放外部 DC") {
-    auto screen = winpp::gdi::dc::from_window(nullptr);
+WINPP_TEST_CASE("GDI：Borrow 不释放外部 DC") {
+    auto screen = winpp::gdi::DeviceContext::FromWindow(nullptr);
     if (!screen) {
         WINPP_CHECK(true);
         return;
     }
 
-    HDC raw = screen.value().native();
+    HDC raw = screen.Value().GetNative();
     {
-        auto borrowed = winpp::gdi::dc::borrow(raw);
-        WINPP_CHECK(borrowed.native() == raw);
+        auto borrowed = winpp::gdi::DeviceContext::Borrow(raw);
+        WINPP_CHECK(borrowed.GetNative() == raw);
     }
     // 借用对象析构后，原 DC 仍应可用
-    WINPP_CHECK(screen.value().valid());
+    WINPP_CHECK(screen.Value().IsValid());
     WINPP_CHECK(::GetDeviceCaps(raw, LOGPIXELSX) > 0);
 }

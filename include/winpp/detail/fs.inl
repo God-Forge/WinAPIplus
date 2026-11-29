@@ -1,5 +1,5 @@
 // 唯一实现源：文件对象
-// header-only 模式由 file.hpp 尾部 include；库模式由 src/fs.cpp include。
+// header-only 模式由 File.hpp 尾部 include；库模式由 src/fs.cpp include。
 #include <winpp/fs/file.hpp>
 #include <winpp/core/check.hpp>
 #include <winpp/core/string.hpp>
@@ -19,21 +19,21 @@
 namespace winpp {
 namespace fs {
 
-WINPP_INLINE Result<std::vector<unsigned char> > file::read_all() const {
-    if (!h_.valid()) return winpp::error(6u, "file::read_all");  // ERROR_INVALID_HANDLE
+WINPP_INLINE Result<std::vector<unsigned char> > File::ReadAll() const {
+    if (!m_hFile.IsValid()) return winpp::Error(6u, "File::ReadAll");  // ERROR_INVALID_HANDLE
 
-    LARGE_INTEGER size;
-    size.QuadPart = 0;
-    if (!::GetFileSizeEx(h_.get(), &size)) return winpp::last_error("GetFileSizeEx");
-    if (size.QuadPart <= 0) return std::vector<unsigned char>();
+    LARGE_INTEGER GetSize;
+    GetSize.QuadPart = 0;
+    if (!::GetFileSizeEx(m_hFile.Get(), &GetSize)) return winpp::CaptureLastError("GetFileSizeEx");
+    if (GetSize.QuadPart <= 0) return std::vector<unsigned char>();
 
-    std::vector<unsigned char> buf(static_cast<std::size_t>(size.QuadPart));
+    std::vector<unsigned char> buf(static_cast<std::size_t>(GetSize.QuadPart));
     std::size_t total = 0;
     while (total < buf.size()) {
         DWORD n = 0;
         const DWORD want = static_cast<DWORD>(buf.size() - total);
-        if (!::ReadFile(h_.get(), &buf[total], want, &n, nullptr)) {
-            return winpp::last_error("ReadFile");
+        if (!::ReadFile(m_hFile.Get(), &buf[total], want, &n, nullptr)) {
+            return winpp::CaptureLastError("ReadFile");
         }
         if (n == 0) break;
         total += n;
@@ -42,8 +42,8 @@ WINPP_INLINE Result<std::vector<unsigned char> > file::read_all() const {
     return buf;
 }
 
-WINPP_INLINE Result<std::string> file::read_text() const {
-    WINPP_TRY(raw, read_all());
+WINPP_INLINE Result<std::string> File::ReadText() const {
+    WINPP_TRY(raw, ReadAll());
 
     const unsigned char* p = raw.empty() ? nullptr : &raw[0];
     const std::size_t n = raw.size();
@@ -60,7 +60,7 @@ WINPP_INLINE Result<std::string> file::read_text() const {
         for (std::size_t i = 2; i + 1 < n; i += 2) {
             w.push_back(static_cast<wchar_t>(p[i] | (static_cast<unsigned>(p[i + 1]) << 8)));
         }
-        return winpp::to_utf8(winpp::wstring_view(w.data(), w.size()));
+        return winpp::ToUtf8(winpp::WStringView(w.data(), w.size()));
     }
 
     // UTF-16 BE BOM
@@ -70,44 +70,44 @@ WINPP_INLINE Result<std::string> file::read_text() const {
         for (std::size_t i = 2; i + 1 < n; i += 2) {
             w.push_back(static_cast<wchar_t>((static_cast<unsigned>(p[i]) << 8) | p[i + 1]));
         }
-        return winpp::to_utf8(winpp::wstring_view(w.data(), w.size()));
+        return winpp::ToUtf8(winpp::WStringView(w.data(), w.size()));
     }
 
     return std::string(reinterpret_cast<const char*>(p), n);
 }
 
-WINPP_INLINE Result<void> file::write(string_view data) {
-    if (!h_.valid()) return winpp::error(6u, "file::write");
+WINPP_INLINE Result<void> File::Write(StringView data) {
+    if (!m_hFile.IsValid()) return winpp::Error(6u, "File::Write");
 
     std::size_t total = 0;
     while (total < data.size()) {
         DWORD n = 0;
         const DWORD want = static_cast<DWORD>(data.size() - total);
-        if (!::WriteFile(h_.get(), data.data() + total, want, &n, nullptr)) {
-            return winpp::last_error("WriteFile");
+        if (!::WriteFile(m_hFile.Get(), data.data() + total, want, &n, nullptr)) {
+            return winpp::CaptureLastError("WriteFile");
         }
         total += n;
     }
     return Result<void>();
 }
 
-WINPP_INLINE Result<unsigned long long> file::size() const {
-    if (!h_.valid()) return winpp::error(6u, "file::size");
+WINPP_INLINE Result<unsigned long long> File::GetSize() const {
+    if (!m_hFile.IsValid()) return winpp::Error(6u, "File::GetSize");
 
     LARGE_INTEGER s;
     s.QuadPart = 0;
-    if (!::GetFileSizeEx(h_.get(), &s)) return winpp::last_error("GetFileSizeEx");
+    if (!::GetFileSizeEx(m_hFile.Get(), &s)) return winpp::CaptureLastError("GetFileSizeEx");
     return static_cast<unsigned long long>(s.QuadPart);
 }
 
-WINPP_INLINE Result<file> open(string_view path, access acc) {
+WINPP_INLINE Result<File> Open(StringView path, access acc) {
     DWORD desired = 0;
     DWORD disposition = OPEN_EXISTING;
     switch (acc) {
-        case access::read:
+        case access::Read:
             desired = GENERIC_READ;
             break;
-        case access::write:
+        case access::Write:
             desired = GENERIC_WRITE;
             disposition = CREATE_ALWAYS;
             break;
@@ -117,11 +117,11 @@ WINPP_INLINE Result<file> open(string_view path, access acc) {
             break;
     }
 
-    const winpp::wide_string wpath(path);
+    const winpp::WideString wpath(path);
     const HANDLE h = ::CreateFileW(wpath.c_str(), desired, FILE_SHARE_READ, nullptr,
                                    disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return winpp::last_error("CreateFileW");
-    return file(h);
+    if (h == INVALID_HANDLE_VALUE) return winpp::CaptureLastError("CreateFileW");
+    return File(h);
 }
 
 }  // namespace fs

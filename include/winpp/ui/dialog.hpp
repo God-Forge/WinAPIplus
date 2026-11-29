@@ -17,10 +17,10 @@ namespace winpp {
 namespace ui {
 
 // 消息框。返回值语义与 MessageBoxW 一致（IDOK / IDCANCEL / IDYES 等）。
-inline int message_box(HWND owner, string_view text, string_view caption,
+inline int ShowMessageBox(HWND owner, StringView GetText, StringView caption,
                        unsigned int type = MB_OK | MB_ICONINFORMATION) {
-    const winpp::wide_string wtext(text);
-    const winpp::wide_string wcaption(caption);
+    const winpp::WideString wtext(GetText);
+    const winpp::WideString wcaption(caption);
     return static_cast<int>(::MessageBoxW(owner, wtext.c_str(), wcaption.c_str(), type));
 }
 

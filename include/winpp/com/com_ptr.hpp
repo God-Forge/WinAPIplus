@@ -20,68 +20,68 @@ namespace winpp {
 namespace com {
 
 // 初始化 COM（STA）。重复调用是安全的。
-inline Result<void> initialize() {
+inline Result<void> Initialize() {
     const HRESULT hr = ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(hr)) {
-        return winpp::error(static_cast<unsigned long>(hr), "CoInitializeEx");
+        return winpp::Error(static_cast<unsigned long>(hr), "CoInitializeEx");
     }
     return Result<void>();
 }
 
-inline void uninitialize() {
+inline void Uninitialize() {
     ::CoUninitialize();
 }
 
 template <class T>
-class com_ptr {
+class ComPtr {
 public:
-    com_ptr() noexcept : p_(nullptr) {}
-    explicit com_ptr(T* p) noexcept : p_(p) {}
+    ComPtr() noexcept : m_pUnknown(nullptr) {}
+    explicit ComPtr(T* p) noexcept : m_pUnknown(p) {}
 
-    com_ptr(com_ptr&& other) noexcept : p_(other.p_) { other.p_ = nullptr; }
+    ComPtr(ComPtr&& other) noexcept : m_pUnknown(other.m_pUnknown) { other.m_pUnknown = nullptr; }
 
-    com_ptr& operator=(com_ptr&& other) noexcept {
+    ComPtr& operator=(ComPtr&& other) noexcept {
         if (this != &other) {
-            reset();
-            p_ = other.p_;
-            other.p_ = nullptr;
+            Reset();
+            m_pUnknown = other.m_pUnknown;
+            other.m_pUnknown = nullptr;
         }
         return *this;
     }
 
-    com_ptr(const com_ptr&) = delete;
-    com_ptr& operator=(const com_ptr&) = delete;
+    ComPtr(const ComPtr&) = delete;
+    ComPtr& operator=(const ComPtr&) = delete;
 
-    ~com_ptr() { reset(); }
+    ~ComPtr() { Reset(); }
 
-    T*  get() const noexcept { return p_; }
-    T** put() noexcept { reset(); return &p_; }
-    T*  operator->() const noexcept { return p_; }
-    explicit operator bool() const noexcept { return p_ != nullptr; }
+    T*  Get() const noexcept { return m_pUnknown; }
+    T** Put() noexcept { Reset(); return &m_pUnknown; }
+    T*  operator->() const noexcept { return m_pUnknown; }
+    explicit operator bool() const noexcept { return m_pUnknown != nullptr; }
 
-    void reset(T* p = nullptr) noexcept {
-        if (p_ != nullptr) p_->Release();
-        p_ = p;
+    void Reset(T* p = nullptr) noexcept {
+        if (m_pUnknown != nullptr) m_pUnknown->Release();
+        m_pUnknown = p;
     }
 
-    T* detach() noexcept {
-        T* p = p_;
-        p_ = nullptr;
+    T* Detach() noexcept {
+        T* p = m_pUnknown;
+        m_pUnknown = nullptr;
         return p;
     }
 
 private:
-    T* p_;
+    T* m_pUnknown;
 };
 
 // 按 CLSID + IID 创建对象
 template <class T>
-WINPP_NODISCARD Result<com_ptr<T>> create(REFCLSID clsid, REFIID iid) {
-    com_ptr<T> p;
+WINPP_NODISCARD Result<ComPtr<T>> Create(REFCLSID clsid, REFIID iid) {
+    ComPtr<T> p;
     const HRESULT hr = ::CoCreateInstance(clsid, nullptr, CLSCTX_INPROC_SERVER,
-                                          iid, reinterpret_cast<void**>(p.put()));
+                                          iid, reinterpret_cast<void**>(p.Put()));
     if (FAILED(hr)) {
-        return winpp::error(static_cast<unsigned long>(hr), "CoCreateInstance");
+        return winpp::Error(static_cast<unsigned long>(hr), "CoCreateInstance");
     }
     return p;
 }

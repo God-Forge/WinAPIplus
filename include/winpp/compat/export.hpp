@@ -14,7 +14,7 @@
 // 自动判定分发形态：
 //   用户显式指定 WINPP_HEADER_ONLY / WINPP_STATIC / WINPP_BUILD_SHARED / WINPP_USE_SHARED 之一时按指定；
 //   什么都没指定（例如在 IDE 里直接编译单个 .cpp），默认 header-only：
-//   单文件编译无需链接预编译库，也避免不同标准下 string_view 的 ABI 差异。
+//   单文件编译无需链接预编译库，也避免不同标准下 StringView 的 ABI 差异。
 #if !defined(WINPP_HEADER_ONLY) && !defined(WINPP_STATIC) && \
     !defined(WINPP_BUILD_SHARED) && !defined(WINPP_USE_SHARED)
 #  define WINPP_HEADER_ONLY 1

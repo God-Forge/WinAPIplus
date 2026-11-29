@@ -16,45 +16,45 @@
 namespace winpp {
 namespace ui {
 
-WINPP_INLINE Result<std::string> clipboard_text() {
-    if (!::OpenClipboard(nullptr)) return winpp::last_error("OpenClipboard");
+WINPP_INLINE Result<std::string> GetClipboardText() {
+    if (!::OpenClipboard(nullptr)) return winpp::CaptureLastError("OpenClipboard");
 
     HANDLE h = ::GetClipboardData(CF_UNICODETEXT);
     if (h == nullptr) {
         ::CloseClipboard();
-        return winpp::error(0u, "剪贴板中没有文本");
+        return winpp::Error(0u, "剪贴板中没有文本");
     }
 
     const wchar_t* p = static_cast<const wchar_t*>(::GlobalLock(h));
     if (p == nullptr) {
         ::CloseClipboard();
-        return winpp::last_error("GlobalLock");
+        return winpp::CaptureLastError("GlobalLock");
     }
 
-    const std::string result = winpp::to_utf8(winpp::wstring_view(p));
+    const std::string result = winpp::ToUtf8(winpp::WStringView(p));
     ::GlobalUnlock(h);
     ::CloseClipboard();
     return result;
 }
 
-WINPP_INLINE Result<void> set_clipboard_text(string_view text) {
-    const winpp::wide_string w(text);
+WINPP_INLINE Result<void> SetClipboardText(StringView GetText) {
+    const winpp::WideString w(GetText);
     const std::size_t bytes = (w.str().size() + 1) * sizeof(wchar_t);
 
-    if (!::OpenClipboard(nullptr)) return winpp::last_error("OpenClipboard");
+    if (!::OpenClipboard(nullptr)) return winpp::CaptureLastError("OpenClipboard");
     ::EmptyClipboard();
 
     HGLOBAL h = ::GlobalAlloc(GMEM_MOVEABLE, bytes);
     if (h == nullptr) {
         ::CloseClipboard();
-        return winpp::last_error("GlobalAlloc");
+        return winpp::CaptureLastError("GlobalAlloc");
     }
 
     void* p = ::GlobalLock(h);
     if (p == nullptr) {
         ::GlobalFree(h);
         ::CloseClipboard();
-        return winpp::last_error("GlobalLock");
+        return winpp::CaptureLastError("GlobalLock");
     }
     std::memcpy(p, w.c_str(), bytes);
     ::GlobalUnlock(h);
@@ -62,7 +62,7 @@ WINPP_INLINE Result<void> set_clipboard_text(string_view text) {
     if (::SetClipboardData(CF_UNICODETEXT, h) == nullptr) {
         ::GlobalFree(h);
         ::CloseClipboard();
-        return winpp::last_error("SetClipboardData");
+        return winpp::CaptureLastError("SetClipboardData");
     }
 
     // SetClipboardData 成功后，内存归系统所有，不要 GlobalFree。

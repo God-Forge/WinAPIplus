@@ -17,8 +17,8 @@ namespace sys {
 
 namespace detail {
 
-inline system_time from_systemtime(const SYSTEMTIME& st) {
-    system_time t;
+inline SystemTime from_systemtime(const SYSTEMTIME& st) {
+    SystemTime t;
     t.year = st.wYear;
     t.month = st.wMonth;
     t.day = st.wDay;
@@ -31,19 +31,19 @@ inline system_time from_systemtime(const SYSTEMTIME& st) {
 
 }  // namespace detail
 
-WINPP_INLINE system_time local_time() {
+WINPP_INLINE SystemTime NowLocal() {
     SYSTEMTIME st;
     ::GetLocalTime(&st);
     return detail::from_systemtime(st);
 }
 
-WINPP_INLINE system_time utc_time() {
+WINPP_INLINE SystemTime NowUtc() {
     SYSTEMTIME st;
     ::GetSystemTime(&st);
     return detail::from_systemtime(st);
 }
 
-WINPP_INLINE unsigned long long now_unix_ms() {
+WINPP_INLINE unsigned long long NowUnixMillis() {
     FILETIME ft;
     ::GetSystemTimeAsFileTime(&ft);
 
@@ -58,7 +58,7 @@ WINPP_INLINE unsigned long long now_unix_ms() {
     return ms >= epoch_offset ? ms - epoch_offset : 0ull;
 }
 
-WINPP_INLINE std::string format_time(const system_time& t) {
+WINPP_INLINE std::string FormatTime(const SystemTime& t) {
     char buf[64];
     std::snprintf(buf, sizeof(buf), "%04u-%02u-%02u %02u:%02u:%02u",
                   static_cast<unsigned>(t.year),

@@ -12,8 +12,8 @@
 namespace winpp {
 namespace ui {
 
-WINPP_NODISCARD WINPP_API Result<std::string> clipboard_text();
-WINPP_NODISCARD WINPP_API Result<void> set_clipboard_text(string_view text);
+WINPP_NODISCARD WINPP_API Result<std::string> GetClipboardText();
+WINPP_NODISCARD WINPP_API Result<void> SetClipboardText(StringView GetText);
 
 }  // namespace ui
 }  // namespace winpp

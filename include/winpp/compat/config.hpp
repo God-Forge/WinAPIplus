@@ -24,7 +24,7 @@
 // 兜底：老 MSVC 没有 _MSVC_LANG。不在支持矩阵内，仅避免误报。
 #  define WINPP_CXX_STD 14
 #else
-#  error "WinAPI++ 需要 C++11 或更高标准（MSVC 请使用 /std:c++17）"
+#  Error "WinAPI++ 需要 C++11 或更高标准（MSVC 请使用 /std:c++17）"
 #endif
 
 // 特性开关：上层只读这些宏，不直接写标准版本判断。

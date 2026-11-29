@@ -17,10 +17,10 @@ namespace winpp {
 namespace ui {
 
 // 开启进程级 DPI 感知（优先 Per-Monitor V2，失败降级为系统级）。
-void enable_dpi_awareness();
+void EnableDpiAwareness();
 
 // 取窗口 DPI；老系统回退到 96。
-unsigned int dpi_for_window(HWND hwnd);
+unsigned int GetWindowDpi(HWND hwnd);
 
 }  // namespace ui
 }  // namespace winpp

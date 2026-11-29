@@ -28,52 +28,52 @@
 namespace winpp {
 namespace ui {
 
-struct window_options {
-    string_view   title;
+struct WindowOptions {
+    StringView   title;
     int           width  = 800;
     int           height = 600;
     unsigned long style  = WS_OVERLAPPEDWINDOW;
     bool          center = true;
 };
 
-class window {
+class Window {
 public:
-    typedef std::function<LRESULT(window&, UINT, WPARAM, LPARAM)> handler;
+    typedef std::function<LRESULT(Window&, UINT, WPARAM, LPARAM)> handler;
 
-    window() noexcept : hwnd_(nullptr) {}
-    window(window&& other) noexcept;
-    window& operator=(window&& other) noexcept;
-    window(const window&) = delete;
-    window& operator=(const window&) = delete;
-    ~window();
+    Window() noexcept : m_hWnd(nullptr) {}
+    Window(Window&& other) noexcept;
+    Window& operator=(Window&& other) noexcept;
+    Window(const Window&) = delete;
+    Window& operator=(const Window&) = delete;
+    ~Window();
 
-    static Result<window> create(const window_options& opts);
+    static Result<Window> Create(const WindowOptions& opts);
 
-    bool valid() const noexcept;
-    HWND native() const noexcept { return hwnd_; }
+    bool IsValid() const noexcept;
+    HWND GetNative() const noexcept { return m_hWnd; }
 
-    void show(int cmd = SW_SHOW) noexcept;
-    void hide() noexcept;
-    void close() noexcept;
-    void set_title(string_view title);
+    void Show(int cmd = SW_SHOW) noexcept;
+    void Hide() noexcept;
+    void Close() noexcept;
+    void SetTitle(StringView title);
 
     // 注册 / 注销某条消息的处理器
-    void on(UINT msg, handler h);
-    void off(UINT msg);
+    void On(UINT msg, handler h);
+    void Off(UINT msg);
 
     // 局部消息循环，直到收到 WM_QUIT
-    int run();
+    int Run();
 
 private:
     static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     LRESULT dispatch(UINT msg, WPARAM wp, LPARAM lp);
 
-    HWND hwnd_;
-    std::unordered_map<UINT, handler> handlers_;
+    HWND m_hWnd;
+    std::unordered_map<UINT, handler> m_mapHandlers;
 };
 
 // 全局消息循环（不需要绑定某个窗口时使用）
-int message_loop();
+int MessageLoop();
 
 }  // namespace ui
 }  // namespace winpp

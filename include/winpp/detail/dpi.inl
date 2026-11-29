@@ -11,7 +11,7 @@
 namespace winpp {
 namespace ui {
 
-inline void enable_dpi_awareness() {
+inline void EnableDpiAwareness() {
     typedef BOOL(WINAPI * SetProcessDpiAwarenessContextFn)(HANDLE);
     typedef BOOL(WINAPI * SetProcessDPIAwareFn)();
 
@@ -34,7 +34,7 @@ inline void enable_dpi_awareness() {
     }
 }
 
-inline unsigned int dpi_for_window(HWND hwnd) {
+inline unsigned int GetWindowDpi(HWND hwnd) {
     typedef UINT(WINAPI * GetDpiForWindowFn)(HWND);
 
     const HMODULE user32 = ::GetModuleHandleW(L"user32.dll");
@@ -44,10 +44,10 @@ inline unsigned int dpi_for_window(HWND hwnd) {
         if (fn != nullptr && hwnd != nullptr) return fn(hwnd);
     }
 
-    const HDC dc = ::GetDC(hwnd);
-    if (dc == nullptr) return 96u;
-    const unsigned int dpi = static_cast<unsigned int>(::GetDeviceCaps(dc, LOGPIXELSX));
-    ::ReleaseDC(hwnd, dc);
+    const HDC DeviceContext = ::GetDC(hwnd);
+    if (DeviceContext == nullptr) return 96u;
+    const unsigned int dpi = static_cast<unsigned int>(::GetDeviceCaps(DeviceContext, LOGPIXELSX));
+    ::ReleaseDC(hwnd, DeviceContext);
     return dpi == 0 ? 96u : dpi;
 }
 

@@ -19,25 +19,25 @@
 namespace winpp {
 namespace ui {
 
-class tray_icon {
+class TrayIcon {
 public:
-    tray_icon() noexcept;
-    ~tray_icon();
+    TrayIcon() noexcept;
+    ~TrayIcon();
 
-    tray_icon(const tray_icon&) = delete;
-    tray_icon& operator=(const tray_icon&) = delete;
+    TrayIcon(const TrayIcon&) = delete;
+    TrayIcon& operator=(const TrayIcon&) = delete;
 
     // 添加托盘图标。owner 接收 uCallbackMessage（WM_APP + 1）。
-    Result<void> add(HWND owner, unsigned int id, string_view tooltip, HICON icon = nullptr);
+    Result<void> add(HWND owner, unsigned int id, StringView tooltip, HICON icon = nullptr);
 
-    void remove();
-    void set_tooltip(string_view tooltip);
+    void Remove();
+    void SetTooltip(StringView tooltip);
 
-    bool added() const noexcept { return added_; }
+    bool IsAdded() const noexcept { return m_bAdded; }
 
 private:
-    NOTIFYICONDATAW data_;
-    bool            added_;
+    NOTIFYICONDATAW m_nid;
+    bool            m_bAdded;
 };
 
 }  // namespace ui

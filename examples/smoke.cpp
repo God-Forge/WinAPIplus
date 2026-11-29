@@ -5,13 +5,13 @@
 #include <string>
 
 int main() {
-    auto r = winpp::ok(42);
-    std::printf("Result: %d\n", r.value());
+    auto r = winpp::Ok(42);
+    std::printf("Result: %d\n", r.Value());
 
-    const std::string s = winpp::to_utf8(winpp::wstring_view(L"你好，WinAPI++"));
+    const std::string s = winpp::ToUtf8(winpp::WStringView(L"你好，WinAPI++"));
     std::printf("UTF-8: %s\n", s.c_str());
 
-    const winpp::error e(2);
+    const winpp::Error e(2);
     std::printf("错误消息: %s\n", e.message().c_str());
     return 0;
 }

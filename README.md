@@ -22,12 +22,12 @@
 
 | 层 | 内容 |
 | --- | --- |
-| 核心 | `Result<T>`（含 `map` / `and_then`）、`WINPP_TRY`、`error`、`basic_handle`、UTF-8 ↔ UTF-16 |
-| 文件 | `fs::open` / `read_text` / `read_all` / `write` / `size`、`fs::join` / `full_path` / `exists` / `remove` / `known_folder` |
-| 进程 | `sys::run`（捕获 stdout/stderr）、`sys::process::spawn` / `wait` / `kill` |
-| 界面 | `ui::window` / `message_loop` / DPI 感知、`button` / `edit` / `listbox`、`message_box`、`tray_icon` |
-| 系统 | `sys::key`（注册表）、`sys::get_env` / `set_env` / `expand_env`、`sys::local_time` / `now_unix_ms`、`ui::clipboard_text`、`com::com_ptr` |
-| 绘制 | `gdi::dc`、`pen` / `brush` / `font`、`object_selector`、`back_buffer` 双缓冲 |
+| 核心 | `Result<T>`（含 `map` / `AndThen`）、`WINPP_TRY`、`Error`、`BasicHandle`、UTF-8 ↔ UTF-16 |
+| 文件 | `fs::Open` / `ReadText` / `ReadAll` / `Write` / `GetSize`、`fs::Join` / `GetFullPath` / `Exists` / `Remove` / `GetKnownFolder` |
+| 进程 | `sys::Run`（捕获 stdout/stderr）、`sys::Process::Spawn` / `Wait` / `Kill` |
+| 界面 | `ui::Window` / `MessageLoop` / DPI 感知、`Button` / `Edit` / `ListBox`、`ShowMessageBox`、`TrayIcon` |
+| 系统 | `sys::Key`（注册表）、`sys::GetEnv` / `SetEnv` / `ExpandEnv`、`sys::NowLocal` / `NowUnixMillis`、`ui::GetClipboardText`、`com::ComPtr` |
+| 绘制 | `gdi::DeviceContext`、`Pen` / `Brush` / `Font`、`ObjectSelector`、`BackBuffer` 双缓冲 |
 
 ---
 
@@ -88,16 +88,16 @@ WinAPPSetup.exe --help                  :: 查看帮助
 #include <winpp/winpp.hpp>
 
 int main() {
-    winpp::ui::window_options opts;
+    winpp::ui::WindowOptions opts;
     opts.title = "单文件测试";
-    auto w = winpp::ui::window::create(opts);
+    auto w = winpp::ui::Window::Create(opts);
     if (!w) return 1;
-    w.value().show();
-    return w.value().run();
+    w.\1Value().\1Show();
+    return w.\1Value().\1Run();
 }
 ```
 
-> **原理**：既不指定 `WINPP_HEADER_ONLY` 也不指定 `WINPP_STATIC`/`WINPP_USE_SHARED` 时，`export.hpp` 会自动判定为 **header-only**，所有实现内联编译，因此单文件无需链接预编译库，也避免不同标准下 `string_view` 的 ABI 差异。
+> **原理**：既不指定 `WINPP_HEADER_ONLY` 也不指定 `WINPP_STATIC`/`WINPP_USE_SHARED` 时，`export.hpp` 会自动判定为 **header-only**，所有实现内联编译，因此单文件无需链接预编译库，也避免不同标准下 `StringView` 的 ABI 差异。
 
 **注入的两个前提**：
 
@@ -149,27 +149,27 @@ target_link_libraries(app PRIVATE WinAPI++::winpp)
 
 int main() {
     // 结果与错误
-    auto r = winpp::ok(42);
+    auto r = winpp::Ok(42);
     if (r) {
-        std::printf("%d\n", r.value());
+        std::printf("%d\n", r.\1Value());
     }
 
     // 链式调用
-    auto text = winpp::ok(21).map([](int v) { return std::to_string(v * 2); });
+    auto GetText = winpp::Ok(21).map([](int v) { return std::to_string(v * 2); });
 
     // 文件
-    auto f = winpp::fs::open("config.txt", winpp::fs::access::read);
+    auto f = winpp::fs::Open("config.txt", winpp::fs::Access::Read);
     if (f) {
-        auto content = f.value().read_text();
-        if (content) std::printf("%s", content.value().c_str());
+        auto content = f.\1Value().ReadText();
+        if (content) std::printf("%s", content.\1Value().c_str());
     }
 
     // 进程
-    winpp::sys::process_options opts;
-    opts.command_line = "cmd /c echo hello";
-    opts.capture_stdout = true;
-    auto out = winpp::sys::run(opts);
-    if (out) std::printf("%s", out.value().out.c_str());
+    winpp::sys::ProcessOptions opts;
+    opts.CommandLine = "cmd /c echo hello";
+    opts.CaptureStdout = true;
+    auto out = winpp::sys::Run(opts);
+    if (out) std::printf("%s", out.\1Value().out.c_str());
 }
 ```
 
@@ -197,7 +197,7 @@ cmake -S . -B build -G Ninja \
       -DCMAKE_CXX_COMPILER=g++ \
       -DWINPP_LIBRARY_TYPE=static
 cmake --build build
-ctest --test-dir build --output-on-failure
+ctest --test-dir build --output-On-failure
 ```
 
 选项：
@@ -225,8 +225,8 @@ cmd /c scripts\build_msvc.bat
 
 ## 已知限制
 
-- `sys::run` 捕获的 stdout/stderr 按**原始字节**返回，不做代码页转换。cmd 内置命令（如 `echo`）输出的是 OEM 代码页，中文环境下直接按 UTF-8 打印会乱码；需要时请自行用 `MultiByteToWideChar(CP_OEMCP, ...)` 转换。
-- `sys::process::spawn` 暂不支持捕获输出（`capture_*` 仅对 `run` 生效）。
+- `sys::Run` 捕获的 stdout/stderr 按**原始字节**返回，不做代码页转换。cmd 内置命令（如 `echo`）输出的是 OEM 代码页，中文环境下直接按 UTF-8 打印会乱码；需要时请自行用 `MultiByteToWideChar(CP_OEMCP, ...)` 转换。
+- `sys::Process::Spawn` 暂不支持捕获输出（`capture_*` 仅对 `Run` 生效）。
 
 ---
 
@@ -244,9 +244,9 @@ cmd /c scripts\build_msvc.bat
 include/winpp/
 ├── winpp.hpp            总入口
 ├── compat/              标准兼容层（config / shims / export）
-├── core/                error / result / check / handle / string / traits
+├── core/                Error / result / check / handle / string / traits
 ├── fs/                  file / path
-├── sys/                 process
+├── sys/                 Process
 └── detail/              *.inl 唯一实现源
 src/                     库模式编译单元
 tests/                   单元测试（26 用例 / 98 断言）
@@ -259,10 +259,10 @@ third_party/             测试框架
 
 ## 设计要点
 
-- **兼容层**：公共 API 只写 `winpp::string_view` / `winpp::span` / `winpp::Result<T>`，C++17+ 别名到标准库，C++11 用自研垫片。签名在三个标准下逐字相同。
+- **兼容层**：公共 API 只写 `winpp::StringView` / `winpp::span` / `winpp::Result<T>`，C++17+ 别名到标准库，C++11 用自研垫片。签名在三个标准下逐字相同。
 - **一份实现、两种用法**：实现写在 `detail/*.inl`，header-only 时以 `inline` 贴进头文件，库模式时由 `src/*.cpp` 包含产生唯一符号。
-- **逃生通道**：每个封装对象都能 `get()` 取回原始句柄。
-- **不抛异常**：所有可失败操作返回 `Result<T>`，`error::message()` 延迟格式化。
+- **逃生通道**：每个封装对象都能 `Get()` 取回原始句柄。
+- **不抛异常**：所有可失败操作返回 `Result<T>`，`Error::message()` 延迟格式化。
 
 ---
 

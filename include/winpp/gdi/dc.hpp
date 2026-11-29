@@ -1,8 +1,8 @@
 // WinAPI++ GDI 设备上下文
 //
 // 设计要点：
-//   - 窗口 DC 与内存 DC 统一由 dc 管理，析构时按来源释放。
-//   - back_buffer 提供双缓冲，避免重绘闪烁。
+//   - 窗口 DC 与内存 DC 统一由 DeviceContext 管理，析构时按来源释放。
+//   - BackBuffer 提供双缓冲，避免重绘闪烁。
 #pragma once
 
 #include <winpp/compat/config.hpp>
@@ -21,74 +21,74 @@
 namespace winpp {
 namespace gdi {
 
-class dc {
+class DeviceContext {
 public:
-    dc() noexcept : hdc_(nullptr), owner_(nullptr), owns_(false) {}
-    explicit dc(HDC h) noexcept : hdc_(h), owner_(nullptr), owns_(false) {}
+    DeviceContext() noexcept : m_hDc(nullptr), m_hOwner(nullptr), m_bOwns(false) {}
+    explicit DeviceContext(HDC h) noexcept : m_hDc(h), m_hOwner(nullptr), m_bOwns(false) {}
 
-    dc(dc&& other) noexcept;
-    dc& operator=(dc&& other) noexcept;
-    dc(const dc&) = delete;
-    dc& operator=(const dc&) = delete;
-    ~dc();
+    DeviceContext(DeviceContext&& other) noexcept;
+    DeviceContext& operator=(DeviceContext&& other) noexcept;
+    DeviceContext(const DeviceContext&) = delete;
+    DeviceContext& operator=(const DeviceContext&) = delete;
+    ~DeviceContext();
 
-    bool valid() const noexcept { return hdc_ != nullptr; }
-    HDC  native() const noexcept { return hdc_; }
+    bool IsValid() const noexcept { return m_hDc != nullptr; }
+    HDC  GetNative() const noexcept { return m_hDc; }
 
     // 借用外部 DC（如 BeginPaint 拿到的），析构不释放
-    static dc borrow(HDC h) noexcept;
+    static DeviceContext Borrow(HDC h) noexcept;
 
     // 窗口 DC（GetDC / ReleaseDC）；hwnd 传 nullptr 表示屏幕 DC
-    static Result<dc> from_window(HWND hwnd);
+    static Result<DeviceContext> FromWindow(HWND hwnd);
 
     // 内存 DC（CreateCompatibleDC / DeleteDC）
-    static Result<dc> create_compatible(HDC src);
+    static Result<DeviceContext> CreateCompatible(HDC src);
 
-    void release() noexcept;
+    void Release() noexcept;
 
     // ---- 绘制 ----
-    void fill_rect(const RECT& rc, HBRUSH brush) noexcept;
-    void text_out(int x, int y, string_view text);
-    void text_rect(const RECT& rc, string_view text, unsigned format = DT_LEFT);
-    void set_text_color(COLORREF color) noexcept;
-    void set_bk_mode(int mode) noexcept;
-    void set_bk_color(COLORREF color) noexcept;
-    void rectangle(const RECT& rc) noexcept;
-    void line(int x1, int y1, int x2, int y2) noexcept;
-    void ellipse(const RECT& rc) noexcept;
+    void FillRect(const RECT& rc, HBRUSH Brush) noexcept;
+    void TextOut(int x, int y, StringView GetText);
+    void TextRect(const RECT& rc, StringView GetText, unsigned format = DT_LEFT);
+    void SetTextColor(COLORREF color) noexcept;
+    void SetBkMode(int mode) noexcept;
+    void SetBkColor(COLORREF color) noexcept;
+    void DrawRectangle(const RECT& rc) noexcept;
+    void DrawLine(int x1, int y1, int x2, int y2) noexcept;
+    void DrawEllipse(const RECT& rc) noexcept;
 
 private:
-    HDC  hdc_;
-    HWND owner_;
-    bool owns_;
+    HDC  m_hDc;
+    HWND m_hOwner;
+    bool m_bOwns;
 };
 
 // 双缓冲：先画到内存位图，再一次性贴回目标 DC
-class back_buffer {
+class BackBuffer {
 public:
-    back_buffer() noexcept;
-    back_buffer(back_buffer&& other) noexcept;
-    back_buffer& operator=(back_buffer&& other) noexcept;
-    back_buffer(const back_buffer&) = delete;
-    back_buffer& operator=(const back_buffer&) = delete;
-    ~back_buffer();
+    BackBuffer() noexcept;
+    BackBuffer(BackBuffer&& other) noexcept;
+    BackBuffer& operator=(BackBuffer&& other) noexcept;
+    BackBuffer(const BackBuffer&) = delete;
+    BackBuffer& operator=(const BackBuffer&) = delete;
+    ~BackBuffer();
 
-    static Result<back_buffer> create(HDC target, int width, int height);
+    static Result<BackBuffer> Create(HDC target, int width, int height);
 
-    bool valid() const noexcept { return memdc_ != nullptr; }
-    HDC  native() const noexcept { return memdc_; }
+    bool IsValid() const noexcept { return m_hMemDc != nullptr; }
+    HDC  GetNative() const noexcept { return m_hMemDc; }
 
-    void flush(int x = 0, int y = 0) noexcept;
+    void Flush(int x = 0, int y = 0) noexcept;
 
 private:
     void destroy() noexcept;
 
-    HDC     memdc_;
-    HBITMAP bitmap_;
-    HGDIOBJ old_bitmap_;
-    HDC     target_;
-    int     width_;
-    int     height_;
+    HDC     m_hMemDc;
+    HBITMAP m_hBitmap;
+    HGDIOBJ m_hOldBitmap;
+    HDC     m_hTarget;
+    int     m_nWidth;
+    int     m_nHeight;
 };
 
 }  // namespace gdi

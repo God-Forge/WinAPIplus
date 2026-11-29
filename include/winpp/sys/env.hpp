@@ -12,12 +12,12 @@
 namespace winpp {
 namespace sys {
 
-WINPP_NODISCARD WINPP_API Result<std::string> get_env(string_view name);
-WINPP_NODISCARD WINPP_API Result<void> set_env(string_view name, string_view value);
-WINPP_NODISCARD WINPP_API Result<void> unset_env(string_view name);
+WINPP_NODISCARD WINPP_API Result<std::string> GetEnv(StringView name);
+WINPP_NODISCARD WINPP_API Result<void> SetEnv(StringView name, StringView Value);
+WINPP_NODISCARD WINPP_API Result<void> UnsetEnv(StringView name);
 
 // 展开 %VAR% 形式的环境变量引用
-WINPP_NODISCARD WINPP_API std::string expand_env(string_view input);
+WINPP_NODISCARD WINPP_API std::string ExpandEnv(StringView input);
 
 }  // namespace sys
 }  // namespace winpp

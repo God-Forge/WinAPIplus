@@ -10,7 +10,7 @@
 namespace winpp {
 namespace sys {
 
-struct system_time {
+struct SystemTime {
     unsigned short year;
     unsigned short month;
     unsigned short day;
@@ -20,14 +20,14 @@ struct system_time {
     unsigned short millisecond;
 };
 
-WINPP_NODISCARD WINPP_API system_time local_time();
-WINPP_NODISCARD WINPP_API system_time utc_time();
+WINPP_NODISCARD WINPP_API SystemTime NowLocal();
+WINPP_NODISCARD WINPP_API SystemTime NowUtc();
 
 // Unix 毫秒时间戳（1970-01-01 起）
-WINPP_NODISCARD WINPP_API unsigned long long now_unix_ms();
+WINPP_NODISCARD WINPP_API unsigned long long NowUnixMillis();
 
 // 格式化为 "YYYY-MM-DD HH:MM:SS"
-WINPP_NODISCARD WINPP_API std::string format_time(const system_time& t);
+WINPP_NODISCARD WINPP_API std::string FormatTime(const SystemTime& t);
 
 }  // namespace sys
 }  // namespace winpp

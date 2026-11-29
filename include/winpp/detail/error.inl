@@ -1,5 +1,5 @@
-// 唯一实现源：error 相关
-// header-only 模式由 error.hpp 尾部 include；库模式由 src/error.cpp include。
+// 唯一实现源：Error 相关
+// header-only 模式由 Error.hpp 尾部 include；库模式由 src/Error.cpp include。
 #include <winpp/core/error.hpp>
 #include <winpp/core/string.hpp>
 
@@ -15,7 +15,7 @@
 
 namespace winpp {
 
-WINPP_INLINE std::string format_message(unsigned long code) {
+WINPP_INLINE std::string FormatWin32Message(unsigned long code) {
     wchar_t buf[512];
     const DWORD n = ::FormatMessageW(
         FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
@@ -34,11 +34,11 @@ WINPP_INLINE std::string format_message(unsigned long code) {
     while (!w.empty() && (w.back() == L'\r' || w.back() == L'\n')) {
         w.pop_back();
     }
-    return to_utf8(wstring_view(w.data(), w.size()));
+    return ToUtf8(WStringView(w.data(), w.size()));
 }
 
-WINPP_INLINE error last_error(string_view context) noexcept {
-    return error(static_cast<unsigned long>(::GetLastError()), context);
+WINPP_INLINE Error CaptureLastError(StringView context) noexcept {
+    return Error(static_cast<unsigned long>(::GetLastError()), context);
 }
 
 }  // namespace winpp

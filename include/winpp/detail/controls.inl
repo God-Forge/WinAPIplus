@@ -4,142 +4,142 @@
 namespace winpp {
 namespace ui {
 
-inline control::control(control&& other) noexcept : hwnd_(other.hwnd_) {
-    other.hwnd_ = nullptr;
+inline Control::Control(Control&& other) noexcept : m_hWnd(other.m_hWnd) {
+    other.m_hWnd = nullptr;
 }
 
-inline control& control::operator=(control&& other) noexcept {
+inline Control& Control::operator=(Control&& other) noexcept {
     if (this != &other) {
         destroy();
-        hwnd_ = other.hwnd_;
-        other.hwnd_ = nullptr;
+        m_hWnd = other.m_hWnd;
+        other.m_hWnd = nullptr;
     }
     return *this;
 }
 
-inline control::~control() {
+inline Control::~Control() {
     destroy();
 }
 
-inline void control::destroy() noexcept {
-    if (hwnd_ != nullptr && ::IsWindow(hwnd_)) {
-        ::DestroyWindow(hwnd_);
+inline void Control::destroy() noexcept {
+    if (m_hWnd != nullptr && ::IsWindow(m_hWnd)) {
+        ::DestroyWindow(m_hWnd);
     }
-    hwnd_ = nullptr;
+    m_hWnd = nullptr;
 }
 
-inline bool control::valid() const noexcept {
-    return hwnd_ != nullptr && ::IsWindow(hwnd_) != 0;
+inline bool Control::IsValid() const noexcept {
+    return m_hWnd != nullptr && ::IsWindow(m_hWnd) != 0;
 }
 
-inline void control::set_text(string_view text) {
-    if (hwnd_ == nullptr) return;
-    const winpp::wide_string w(text);
-    ::SetWindowTextW(hwnd_, w.c_str());
+inline void Control::SetText(StringView GetText) {
+    if (m_hWnd == nullptr) return;
+    const winpp::WideString w(GetText);
+    ::SetWindowTextW(m_hWnd, w.c_str());
 }
 
-inline std::string control::text() const {
-    if (hwnd_ == nullptr) return std::string();
-    const int len = ::GetWindowTextLengthW(hwnd_);
+inline std::string Control::GetText() const {
+    if (m_hWnd == nullptr) return std::string();
+    const int len = ::GetWindowTextLengthW(m_hWnd);
     if (len <= 0) return std::string();
 
     std::wstring buf(static_cast<std::size_t>(len) + 1, L'\0');
-    const int got = ::GetWindowTextW(hwnd_, &buf[0], len + 1);
+    const int got = ::GetWindowTextW(m_hWnd, &buf[0], len + 1);
     if (got <= 0) return std::string();
     buf.resize(static_cast<std::size_t>(got));
-    return winpp::to_utf8(winpp::wstring_view(buf.data(), buf.size()));
+    return winpp::ToUtf8(winpp::WStringView(buf.data(), buf.size()));
 }
 
-inline void control::enable(bool on) {
-    if (hwnd_ != nullptr) ::EnableWindow(hwnd_, on ? TRUE : FALSE);
+inline void Control::SetEnabled(bool On) {
+    if (m_hWnd != nullptr) ::EnableWindow(m_hWnd, On ? TRUE : FALSE);
 }
 
-inline void control::show(int cmd) {
-    if (hwnd_ != nullptr) ::ShowWindow(hwnd_, cmd);
+inline void Control::Show(int cmd) {
+    if (m_hWnd != nullptr) ::ShowWindow(m_hWnd, cmd);
 }
 
-inline void control::hide() noexcept {
-    if (hwnd_ != nullptr) ::ShowWindow(hwnd_, SW_HIDE);
+inline void Control::Hide() noexcept {
+    if (m_hWnd != nullptr) ::ShowWindow(m_hWnd, SW_HIDE);
 }
 
-inline Result<button> button::create(HWND parent, string_view text, int id,
+inline Result<Button> Button::Create(HWND parent, StringView GetText, int id,
                                      int x, int y, int w, int h) {
-    const winpp::wide_string wtext(text);
+    const winpp::WideString wtext(GetText);
     const HWND hwnd = ::CreateWindowExW(
         0, L"BUTTON", wtext.c_str(),
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
         x, y, w, h, parent,
         reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
         ::GetModuleHandleW(nullptr), nullptr);
-    if (hwnd == nullptr) return winpp::last_error("CreateWindowExW(button)");
+    if (hwnd == nullptr) return winpp::CaptureLastError("CreateWindowExW(Button)");
 
-    button b;
-    b.hwnd_ = hwnd;
+    Button b;
+    b.m_hWnd = hwnd;
     return b;
 }
 
-inline Result<edit> edit::create(HWND parent, string_view text, int id,
+inline Result<Edit> Edit::Create(HWND parent, StringView GetText, int id,
                                  int x, int y, int w, int h) {
-    const winpp::wide_string wtext(text);
+    const winpp::WideString wtext(GetText);
     const HWND hwnd = ::CreateWindowExW(
         WS_EX_CLIENTEDGE, L"EDIT", wtext.c_str(),
         WS_CHILD | WS_VISIBLE | ES_LEFT | ES_AUTOHSCROLL,
         x, y, w, h, parent,
         reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
         ::GetModuleHandleW(nullptr), nullptr);
-    if (hwnd == nullptr) return winpp::last_error("CreateWindowExW(edit)");
+    if (hwnd == nullptr) return winpp::CaptureLastError("CreateWindowExW(Edit)");
 
-    edit e;
-    e.hwnd_ = hwnd;
+    Edit e;
+    e.m_hWnd = hwnd;
     return e;
 }
 
-inline Result<listbox> listbox::create(HWND parent, int id, int x, int y, int w, int h) {
+inline Result<ListBox> ListBox::Create(HWND parent, int id, int x, int y, int w, int h) {
     const HWND hwnd = ::CreateWindowExW(
         WS_EX_CLIENTEDGE, L"LISTBOX", L"",
         WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY,
         x, y, w, h, parent,
         reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
         ::GetModuleHandleW(nullptr), nullptr);
-    if (hwnd == nullptr) return winpp::last_error("CreateWindowExW(listbox)");
+    if (hwnd == nullptr) return winpp::CaptureLastError("CreateWindowExW(ListBox)");
 
-    listbox lb;
-    lb.hwnd_ = hwnd;
+    ListBox lb;
+    lb.m_hWnd = hwnd;
     return lb;
 }
 
-inline void listbox::add_item(string_view text) {
-    if (hwnd_ == nullptr) return;
-    const winpp::wide_string w(text);
-    ::SendMessageW(hwnd_, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(w.c_str()));
+inline void ListBox::AddItem(StringView GetText) {
+    if (m_hWnd == nullptr) return;
+    const winpp::WideString w(GetText);
+    ::SendMessageW(m_hWnd, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(w.c_str()));
 }
 
-inline int listbox::count() const {
-    if (hwnd_ == nullptr) return 0;
-    return static_cast<int>(::SendMessageW(hwnd_, LB_GETCOUNT, 0, 0));
+inline int ListBox::GetCount() const {
+    if (m_hWnd == nullptr) return 0;
+    return static_cast<int>(::SendMessageW(m_hWnd, LB_GETCOUNT, 0, 0));
 }
 
-inline std::string listbox::item(int index) const {
-    if (hwnd_ == nullptr) return std::string();
-    const LRESULT len = ::SendMessageW(hwnd_, LB_GETTEXTLEN,
+inline std::string ListBox::GetItem(int index) const {
+    if (m_hWnd == nullptr) return std::string();
+    const LRESULT len = ::SendMessageW(m_hWnd, LB_GETTEXTLEN,
                                        static_cast<WPARAM>(index), 0);
     if (len <= 0) return std::string();
 
     std::wstring buf(static_cast<std::size_t>(len) + 1, L'\0');
-    ::SendMessageW(hwnd_, LB_GETTEXT, static_cast<WPARAM>(index),
+    ::SendMessageW(m_hWnd, LB_GETTEXT, static_cast<WPARAM>(index),
                    reinterpret_cast<LPARAM>(&buf[0]));
     buf.resize(static_cast<std::size_t>(len));
-    return winpp::to_utf8(winpp::wstring_view(buf.data(), buf.size()));
+    return winpp::ToUtf8(winpp::WStringView(buf.data(), buf.size()));
 }
 
-inline int listbox::selection() const {
-    if (hwnd_ == nullptr) return -1;
-    return static_cast<int>(::SendMessageW(hwnd_, LB_GETCURSEL, 0, 0));
+inline int ListBox::GetSelection() const {
+    if (m_hWnd == nullptr) return -1;
+    return static_cast<int>(::SendMessageW(m_hWnd, LB_GETCURSEL, 0, 0));
 }
 
-inline void listbox::set_selection(int index) {
-    if (hwnd_ != nullptr) {
-        ::SendMessageW(hwnd_, LB_SETCURSEL, static_cast<WPARAM>(index), 0);
+inline void ListBox::SetSelection(int index) {
+    if (m_hWnd != nullptr) {
+        ::SendMessageW(m_hWnd, LB_SETCURSEL, static_cast<WPARAM>(index), 0);
     }
 }
 

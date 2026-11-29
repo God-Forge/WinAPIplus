@@ -17,81 +17,81 @@
 namespace winpp {
 
 // 文件 / 管道等内核对象：无效值是 INVALID_HANDLE_VALUE
-struct file_traits {
+struct FileTraits {
     typedef HANDLE value_type;
     static value_type invalid() noexcept { return INVALID_HANDLE_VALUE; }
-    static void close(value_type h) noexcept {
+    static void Close(value_type h) noexcept {
         if (h != INVALID_HANDLE_VALUE && h != nullptr) ::CloseHandle(h);
     }
 };
 
 // 事件 / 互斥量 / 信号量等同步对象：无效值是 nullptr
-struct event_traits {
+struct EventTraits {
     typedef HANDLE value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void close(value_type h) noexcept { if (h != nullptr) ::CloseHandle(h); }
+    static void Close(value_type h) noexcept { if (h != nullptr) ::CloseHandle(h); }
 };
 
-struct mutex_traits {
+struct MutexTraits {
     typedef HANDLE value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void close(value_type h) noexcept { if (h != nullptr) ::CloseHandle(h); }
+    static void Close(value_type h) noexcept { if (h != nullptr) ::CloseHandle(h); }
 };
 
-struct semaphore_traits {
+struct SemaphoreTraits {
     typedef HANDLE value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void close(value_type h) noexcept { if (h != nullptr) ::CloseHandle(h); }
+    static void Close(value_type h) noexcept { if (h != nullptr) ::CloseHandle(h); }
 };
 
 // 模块（DLL）句柄：用 FreeLibrary 释放
-struct module_traits {
+struct ModuleTraits {
     typedef HMODULE value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void close(value_type h) noexcept { if (h != nullptr) ::FreeLibrary(h); }
+    static void Close(value_type h) noexcept { if (h != nullptr) ::FreeLibrary(h); }
 };
 
 // 注册表键：用 RegCloseKey 释放
-struct registry_traits {
+struct RegistryTraits {
     typedef HKEY value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void close(value_type h) noexcept { if (h != nullptr) ::RegCloseKey(h); }
+    static void Close(value_type h) noexcept { if (h != nullptr) ::RegCloseKey(h); }
 };
 
 // GDI 对象：统一用 DeleteObject 释放
-struct pen_traits {
+struct PenTraits {
     typedef HPEN value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void close(value_type h) noexcept { if (h != nullptr) ::DeleteObject(h); }
+    static void Close(value_type h) noexcept { if (h != nullptr) ::DeleteObject(h); }
 };
 
-struct brush_traits {
+struct BrushTraits {
     typedef HBRUSH value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void close(value_type h) noexcept { if (h != nullptr) ::DeleteObject(h); }
+    static void Close(value_type h) noexcept { if (h != nullptr) ::DeleteObject(h); }
 };
 
-struct font_traits {
+struct FontTraits {
     typedef HFONT value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void close(value_type h) noexcept { if (h != nullptr) ::DeleteObject(h); }
+    static void Close(value_type h) noexcept { if (h != nullptr) ::DeleteObject(h); }
 };
 
-struct bitmap_traits {
+struct BitmapTraits {
     typedef HBITMAP value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void close(value_type h) noexcept { if (h != nullptr) ::DeleteObject(h); }
+    static void Close(value_type h) noexcept { if (h != nullptr) ::DeleteObject(h); }
 };
 
-typedef basic_handle<file_traits>      file_handle;
-typedef basic_handle<event_traits>     event_handle;
-typedef basic_handle<mutex_traits>     mutex_handle;
-typedef basic_handle<semaphore_traits> semaphore_handle;
-typedef basic_handle<module_traits>    module_handle;
-typedef basic_handle<registry_traits>  registry_key;
-typedef basic_handle<pen_traits>       pen_handle;
-typedef basic_handle<brush_traits>     brush_handle;
-typedef basic_handle<font_traits>      font_handle;
-typedef basic_handle<bitmap_traits>    bitmap_handle;
+typedef BasicHandle<FileTraits>      FileHandle;
+typedef BasicHandle<EventTraits>     EventHandle;
+typedef BasicHandle<MutexTraits>     MutexHandle;
+typedef BasicHandle<SemaphoreTraits> SemaphoreHandle;
+typedef BasicHandle<ModuleTraits>    ModuleHandle;
+typedef BasicHandle<RegistryTraits>  RegistryKey;
+typedef BasicHandle<PenTraits>       PenHandle;
+typedef BasicHandle<BrushTraits>     BrushHandle;
+typedef BasicHandle<FontTraits>      FontHandle;
+typedef BasicHandle<BitmapTraits>    BitmapHandle;
 
 }  // namespace winpp

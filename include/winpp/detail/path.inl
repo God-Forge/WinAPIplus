@@ -17,7 +17,7 @@
 namespace winpp {
 namespace fs {
 
-WINPP_INLINE std::string join(string_view a, string_view b) {
+WINPP_INLINE std::string Join(StringView a, StringView b) {
     if (a.empty()) return std::string(b.data(), b.size());
     if (b.empty()) return std::string(a.data(), a.size());
 
@@ -32,34 +32,34 @@ WINPP_INLINE std::string join(string_view a, string_view b) {
     return r;
 }
 
-WINPP_INLINE Result<std::string> full_path(string_view p) {
-    const winpp::wide_string wp(p);
+WINPP_INLINE Result<std::string> GetFullPath(StringView p) {
+    const winpp::WideString wp(p);
     const DWORD need = ::GetFullPathNameW(wp.c_str(), 0, nullptr, nullptr);
-    if (need == 0) return winpp::last_error("GetFullPathNameW");
+    if (need == 0) return winpp::CaptureLastError("GetFullPathNameW");
 
     std::wstring buf(static_cast<std::size_t>(need), L'\0');
     const DWORD n = ::GetFullPathNameW(wp.c_str(), need, &buf[0], nullptr);
-    if (n == 0) return winpp::last_error("GetFullPathNameW");
+    if (n == 0) return winpp::CaptureLastError("GetFullPathNameW");
     buf.resize(n);
-    return winpp::to_utf8(winpp::wstring_view(buf.data(), buf.size()));
+    return winpp::ToUtf8(winpp::WStringView(buf.data(), buf.size()));
 }
 
-WINPP_INLINE bool exists(string_view p) {
-    const winpp::wide_string wp(p);
+WINPP_INLINE bool Exists(StringView p) {
+    const winpp::WideString wp(p);
     return ::GetFileAttributesW(wp.c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 
-WINPP_INLINE Result<void> remove(string_view p) {
-    const winpp::wide_string wp(p);
-    if (!::DeleteFileW(wp.c_str())) return winpp::last_error("DeleteFileW");
+WINPP_INLINE Result<void> Remove(StringView p) {
+    const winpp::WideString wp(p);
+    if (!::DeleteFileW(wp.c_str())) return winpp::CaptureLastError("DeleteFileW");
     return Result<void>();
 }
 
-WINPP_INLINE Result<std::string> known_folder(int csidl) {
+WINPP_INLINE Result<std::string> GetKnownFolder(int csidl) {
     wchar_t buf[MAX_PATH];
     const HRESULT hr = ::SHGetFolderPathW(nullptr, csidl, nullptr, 0, buf);
-    if (FAILED(hr)) return winpp::error(static_cast<unsigned long>(hr), "SHGetFolderPathW");
-    return winpp::to_utf8(winpp::wstring_view(buf));
+    if (FAILED(hr)) return winpp::Error(static_cast<unsigned long>(hr), "SHGetFolderPathW");
+    return winpp::ToUtf8(winpp::WStringView(buf));
 }
 
 }  // namespace fs

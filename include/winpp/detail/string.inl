@@ -14,7 +14,7 @@
 
 namespace winpp {
 
-WINPP_INLINE std::string to_utf8(wstring_view w) {
+WINPP_INLINE std::string ToUtf8(WStringView w) {
     if (w.empty()) return std::string();
 
     const int n = ::WideCharToMultiByte(
@@ -31,7 +31,7 @@ WINPP_INLINE std::string to_utf8(wstring_view w) {
     return out;
 }
 
-WINPP_INLINE std::wstring to_wide(string_view u8) {
+WINPP_INLINE std::wstring ToWide(StringView u8) {
     if (u8.empty()) return std::wstring();
 
     const int n = ::MultiByteToWideChar(
