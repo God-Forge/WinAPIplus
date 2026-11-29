@@ -583,22 +583,51 @@ C++20 及以上还可以写成 `run({.command_line = "git status", .capture_stdo
 
 ## 7. 命名与风格约定
 
+**命名风格：大驼峰 + 匈牙利式**（对齐 Win32 / MFC 传统习惯）。
+
 | 元素 | 约定 | 示例 |
 | --- | --- | --- |
-| 命名空间 | 小写，按层嵌套 | `winpp::fs`、`winpp::ui` |
-| 类型 | PascalCase | `window`、`Result`、`file_handle` |
-| 函数 / 方法 | snake_case | `read_text()`、`create()` |
-| 成员变量 | 尾下划线 | `hwnd_`、`code_` |
-| 常量 / 枚举值 | `k` 前缀 + PascalCase | `kMaxPath`、`FileAccess::kRead` |
+| 命名空间 | 小写短名（与标准库一致，避免 `Winpp::Winpp` 的重复感） | `winpp::fs`、`winpp::ui` |
+| 类型 | 大驼峰 | `Window`、`Result`、`FileHandle`、`WindowOptions` |
+| 函数 / 方法 | 大驼峰 | `ReadText()`、`Create()`、`GetString()` |
+| 成员变量 | `m_` + 匈牙利类型前缀 + 大驼峰 | `m_hWnd`、`m_dwCode`、`m_pBuffer`、`m_bClosed` |
+| 参数 / 局部变量 | 匈牙利类型前缀 + 大驼峰 | `hWnd`、`pData`、n`Size`、`szPath`、`bVisible`、`dwFlags` |
+| 常量 / 枚举值 | 大驼峰（`k` 前缀保留） | `kMaxPath`、`Access::Read` |
 | 宏 | `WINPP_` 前缀 + 全大写 | `WINPP_TRY`、`WINPP_API` |
 | 头文件 | 小写 + 下划线，`.hpp`；实现片段 `.inl` | `winpp/fs/file.hpp` |
-| 注释语言 | **中文**（代码注释、设计文档、提交信息一律中文） | `// 打开文件，失败时返回 error` |
+| 注释语言 | **中文**（代码注释、设计文档、提交信息一律中文） | `// 打开文件，失败时返回 Error` |
+
+**匈牙利前缀表**：
+
+| 前缀 | 含义 | 例子 |
+| --- | --- | --- |
+| `h` | 句柄 | `hWnd`、`hFile` |
+| `p` | 指针 | `pData`、`pBuffer` |
+| `pp` | 二级指针（输出参数） | `ppKey` |
+| `n` | 有符号整数 | `nSize`、`nCount` |
+| `u` / `dw` | 无符号整数 / DWORD | `uFlags`、`dwCode` |
+| `b` | 布尔 | `bVisible`、`bSuccess` |
+| `sz` | 字符串（UTF-8 / 宽字符视上下文） | `szPath`、`szText` |
+| `lp` / `lpsz` | 长指针 / 字符串指针 | `lpParam`、`lpszName` |
+| `ch` | 单字符 | `chDelim` |
+| `f` / `d` | 浮点 / 双精度 | `fScale`、`dRatio` |
+
+**与 Win32 重名的规避**（必须遵守）：
+
+| 库内名称 | 不能叫 | 原因 |
+| --- | --- | --- |
+| `FormatWin32Message` | `FormatMessage` | 与 kernel32 同名 |
+| `CaptureLastError` | `GetLastError` | 与 kernel32 同名 |
+| `MakePen` / `MakeSolidBrush` / `MakeFont` | `CreatePen` 等 | 与 gdi32 同名 |
+| `ShowMessageBox` | `MessageBox` | 与 user32 宏冲突 |
+| `GetWindowDpi` | `GetDpiForWindow` | 与 user32 同名 |
+| `NowLocal` / `NowUtc` | `GetLocalTime` / `GetSystemTime` | 与 kernel32 同名 |
 
 **C++11 兼容性纪律（写进 code review 清单）**：
 
 - 禁止：`auto` 返回类型推导、泛型 lambda、`std::make_unique`、`if constexpr`、结构化绑定、`inline` 变量、`std::string_view`（用 `winpp::`）、`std::optional`（用 `Result`）、`std::filesystem`。
 - 允许：`using` 别名、`nullptr`、`constexpr`（C++11 限制内）、`noexcept`、右值引用、变参模板、`enum class`。
-- `static constexpr` 成员（如 `basic_handle<Traits>::invalid`）若被 ODR-use（取地址、传引用），C++11/14 必须在 `.inl` 里补类外定义；C++17+ 由 `inline` 变量自动兜底。写模板时别漏。
+- `static constexpr` 成员（如 `BasicHandle<Traits>::Invalid`）若被 ODR-use（取地址、传引用），C++11/14 必须在 `.inl` 里补类外定义；C++17+ 由 `inline` 变量自动兜底。写模板时别漏。
 - 公共头加 `[[nodiscard]]` 一律写成 `WINPP_NODISCARD`。
 
 **跨编译器纪律（MSVC / MinGW-w64 双主力）**：
