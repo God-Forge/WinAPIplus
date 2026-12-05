@@ -1,4 +1,4 @@
-﻿# WinAPI++ 构建矩阵验证（PowerShell 版）
+﻿# WinAPI++ 构建矩阵验证（pwsh 版）
 # 用于 bash 不可用（如本机 bash 指向 WSL）时替代 build_matrix.sh
 $ErrorActionPreference = "Continue"
 

@@ -51,10 +51,10 @@ if command -v 7z >/dev/null 2>&1; then
     7z a -tzip "${NAME}.zip" "$NAME" >/dev/null
 elif command -v zip >/dev/null 2>&1; then
     zip -rq "${NAME}.zip" "$NAME"
-elif command -v powershell >/dev/null 2>&1; then
-    powershell -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$NAME" 2>/dev/null || echo "$NAME")' -DestinationPath '$(cygpath -w "${NAME}.zip" 2>/dev/null || echo "${NAME}.zip")' -Force" >/dev/null
+elif command -v pwsh >/dev/null 2>&1; then
+    pwsh -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$NAME" 2>/dev/null || echo "$NAME")' -DestinationPath '$(cygpath -w "${NAME}.zip" 2>/dev/null || echo "${NAME}.zip")' -Force" >/dev/null
 else
-    echo "警告：未找到 7z / zip / powershell，仅生成目录 $OUT"
+    echo "警告：未找到 7z / zip / pwsh，仅生成目录 $OUT"
     exit 0
 fi
 
