@@ -23,44 +23,44 @@
 namespace winpp {
 namespace ui {
 
-class Control {
+class control {
 public:
-    Control() noexcept : m_hWnd(nullptr) {}
-    Control(Control&& other) noexcept;
-    Control& operator=(Control&& other) noexcept;
-    Control(const Control&) = delete;
-    Control& operator=(const Control&) = delete;
-    ~Control();
+    control() noexcept : m_hWnd(nullptr) {}
+    control(control&& other) noexcept;
+    control& operator=(control&& other) noexcept;
+    control(const control&) = delete;
+    control& operator=(const control&) = delete;
+    ~control();
 
     bool IsValid() const noexcept;
     HWND GetNative() const noexcept { return m_hWnd; }
 
     void SetText(StringView GetText);
     std::string GetText() const;
-    void SetEnabled(bool On);
-    void Show(int cmd = SW_SHOW);
-    void Hide() noexcept;
+    void SetEnabled(bool on);
+    void show(int cmd = SW_SHOW);
+    void hide() noexcept;
 
 protected:
     void destroy() noexcept;
     HWND m_hWnd;
 };
 
-class Button : public Control {
+class button : public control {
 public:
-    static Result<Button> Create(HWND parent, StringView GetText, int id,
+    static result<button> create(HWND parent, StringView GetText, int id,
                                  int x, int y, int w, int h);
 };
 
-class Edit : public Control {
+class edit : public control {
 public:
-    static Result<Edit> Create(HWND parent, StringView GetText, int id,
+    static result<edit> create(HWND parent, StringView GetText, int id,
                                int x, int y, int w, int h);
 };
 
-class ListBox : public Control {
+class ListBox : public control {
 public:
-    static Result<ListBox> Create(HWND parent, int id, int x, int y, int w, int h);
+    static result<ListBox> create(HWND parent, int id, int x, int y, int w, int h);
 
     void        AddItem(StringView GetText);
     int         GetCount() const;

@@ -19,13 +19,13 @@
 namespace winpp {
 namespace gdi {
 
-typedef winpp::PenHandle   Pen;
-typedef winpp::BrushHandle Brush;
-typedef winpp::FontHandle  Font;
+typedef winpp::PenHandle   pen;
+typedef winpp::BrushHandle brush;
+typedef winpp::FontHandle  font;
 
-WINPP_NODISCARD Result<Pen>   MakePen(COLORREF color, int width = 1, int style = PS_SOLID);
-WINPP_NODISCARD Result<Brush> MakeSolidBrush(COLORREF color);
-WINPP_NODISCARD Result<Font>  MakeFont(StringView face, int height,
+WINPP_NODISCARD result<pen>   MakePen(COLORREF color, int width = 1, int style = PS_SOLID);
+WINPP_NODISCARD result<brush> MakeSolidBrush(COLORREF color);
+WINPP_NODISCARD result<font>  MakeFont(StringView face, int height,
                                           int weight = FW_NORMAL);
 
 // 把 GDI 对象选进 DC，析构时自动恢复原对象

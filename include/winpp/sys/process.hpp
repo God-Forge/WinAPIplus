@@ -1,8 +1,8 @@
 // WinAPI++ 进程
 //
 // 设计要点（见 Plan0 §6.6）：
-//   - Run() 同步执行并可选捕获 stdout / stderr。
-//   - Spawn() 异步启动，可 Wait / Kill。
+//   - run() 同步执行并可选捕获 stdout / stderr。
+//   - spawn() 异步启动，可 wait / kill。
 //   - 命令行一律 UTF-8，内部转 UTF-16。
 #pragma once
 
@@ -34,29 +34,29 @@ struct ProcessResult {
 };
 
 // 同步执行，等待结束。
-WINPP_NODISCARD WINPP_API Result<ProcessResult> Run(const ProcessOptions& opts);
+WINPP_NODISCARD WINPP_API result<ProcessResult> run(const ProcessOptions& opts);
 
-class WINPP_API Process {
+class WINPP_API process {
 public:
-    Process() noexcept;
-    Process(Process&& other) noexcept;
-    Process& operator=(Process&& other) noexcept;
-    Process(const Process&) = delete;
-    Process& operator=(const Process&) = delete;
-    ~Process();
+    process() noexcept;
+    process(process&& other) noexcept;
+    process& operator=(process&& other) noexcept;
+    process(const process&) = delete;
+    process& operator=(const process&) = delete;
+    ~process();
 
-    // 异步启动（不等待）。capture_stdout/stderr 仅对 Run() 生效。
-    WINPP_NODISCARD static Result<Process> Spawn(const ProcessOptions& opts);
+    // 异步启动（不等待）。capture_stdout/stderr 仅对 run() 生效。
+    WINPP_NODISCARD static result<process> spawn(const ProcessOptions& opts);
 
     bool   IsValid() const noexcept;
     HANDLE GetNative() const noexcept;
 
     // 等待结束并返回退出码。
-    WINPP_NODISCARD Result<unsigned long> Wait() noexcept;
+    WINPP_NODISCARD result<unsigned long> wait() noexcept;
 
-    void Kill(unsigned long exit_code = 1) noexcept;
+    void kill(unsigned long exit_code = 1) noexcept;
 
-    // Spawn 时捕获到的输出（Wait 之后可用）
+    // spawn 时捕获到的输出（wait 之后可用）
     const std::string& GetCapturedStdout() const noexcept;
     const std::string& GetCapturedStderr() const noexcept;
 

@@ -36,33 +36,33 @@ struct WindowOptions {
     bool          center = true;
 };
 
-class Window {
+class window {
 public:
-    typedef std::function<LRESULT(Window&, UINT, WPARAM, LPARAM)> handler;
+    typedef std::function<LRESULT(window&, UINT, WPARAM, LPARAM)> handler;
 
-    Window() noexcept : m_hWnd(nullptr) {}
-    Window(Window&& other) noexcept;
-    Window& operator=(Window&& other) noexcept;
-    Window(const Window&) = delete;
-    Window& operator=(const Window&) = delete;
-    ~Window();
+    window() noexcept : m_hWnd(nullptr) {}
+    window(window&& other) noexcept;
+    window& operator=(window&& other) noexcept;
+    window(const window&) = delete;
+    window& operator=(const window&) = delete;
+    ~window();
 
-    static Result<Window> Create(const WindowOptions& opts);
+    static result<window> create(const WindowOptions& opts);
 
     bool IsValid() const noexcept;
     HWND GetNative() const noexcept { return m_hWnd; }
 
-    void Show(int cmd = SW_SHOW) noexcept;
-    void Hide() noexcept;
-    void Close() noexcept;
+    void show(int cmd = SW_SHOW) noexcept;
+    void hide() noexcept;
+    void close() noexcept;
     void SetTitle(StringView title);
 
     // 注册 / 注销某条消息的处理器
-    void On(UINT msg, handler h);
-    void Off(UINT msg);
+    void on(UINT msg, handler h);
+    void off(UINT msg);
 
     // 局部消息循环，直到收到 WM_QUIT
-    int Run();
+    int run();
 
 private:
     static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);

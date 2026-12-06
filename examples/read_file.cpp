@@ -9,18 +9,18 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    auto f = winpp::fs::Open(argv[1], winpp::fs::access::Read);
+    auto f = winpp::fs::open(argv[1], winpp::fs::access::read);
     if (!f) {
-        std::printf("打开失败：%s\n", f.Error().message().c_str());
+        std::printf("打开失败：%s\n", f.error().message().c_str());
         return 1;
     }
 
-    auto GetText = f.Value().ReadText();
+    auto GetText = f.value().ReadText();
     if (!GetText) {
-        std::printf("读取失败：%s\n", GetText.Error().message().c_str());
+        std::printf("读取失败：%s\n", GetText.error().message().c_str());
         return 1;
     }
 
-    std::printf("%s", GetText.Value().c_str());
+    std::printf("%s", GetText.value().c_str());
     return 0;
 }

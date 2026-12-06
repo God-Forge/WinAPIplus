@@ -1,12 +1,12 @@
 // WinAPI++ 错误传播宏
 //
 // WINPP_TRY(var, expr)：
-//   执行 expr（必须返回 Result<T>）；
-//   失败则把 Error 直接 return 给调用者（依赖 Result<T> 的隐式构造）；
+//   执行 expr（必须返回 result<T>）；
+//   失败则把 error 直接 return 给调用者（依赖 result<T> 的隐式构造）；
 //   成功则把值移动构造到 var。
 //
 // 用法：
-//   winpp::Result<int> twice() {
+//   winpp::result<int> twice() {
 //       WINPP_TRY(v, parse_number("42"));
 //       return winpp::Ok(v * 2);
 //   }
@@ -22,11 +22,11 @@
 #define WINPP_TRY(var, expr)                                              \
     auto WINPP_TRY_CONCAT(winpp_try_, __LINE__) = (expr);                 \
     if (!WINPP_TRY_CONCAT(winpp_try_, __LINE__))                          \
-        return WINPP_TRY_CONCAT(winpp_try_, __LINE__).Error();            \
-    auto var = std::move(WINPP_TRY_CONCAT(winpp_try_, __LINE__).Value())
+        return WINPP_TRY_CONCAT(winpp_try_, __LINE__).error();            \
+    auto var = std::move(WINPP_TRY_CONCAT(winpp_try_, __LINE__).value())
 
-// Result<void> 没有值可绑定，用这个只做短路传播。
+// result<void> 没有值可绑定，用这个只做短路传播。
 #define WINPP_TRY_VOID(expr)                                              \
     auto WINPP_TRY_CONCAT(winpp_try_, __LINE__) = (expr);                 \
     if (!WINPP_TRY_CONCAT(winpp_try_, __LINE__))                          \
-        return WINPP_TRY_CONCAT(winpp_try_, __LINE__).Error()
+        return WINPP_TRY_CONCAT(winpp_try_, __LINE__).error()

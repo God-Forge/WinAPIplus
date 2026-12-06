@@ -17,7 +17,7 @@
 namespace winpp {
 namespace fs {
 
-WINPP_INLINE std::string Join(StringView a, StringView b) {
+WINPP_INLINE std::string join(StringView a, StringView b) {
     if (a.empty()) return std::string(b.data(), b.size());
     if (b.empty()) return std::string(a.data(), a.size());
 
@@ -32,7 +32,7 @@ WINPP_INLINE std::string Join(StringView a, StringView b) {
     return r;
 }
 
-WINPP_INLINE Result<std::string> GetFullPath(StringView p) {
+WINPP_INLINE result<std::string> GetFullPath(StringView p) {
     const winpp::WideString wp(p);
     const DWORD need = ::GetFullPathNameW(wp.c_str(), 0, nullptr, nullptr);
     if (need == 0) return winpp::CaptureLastError("GetFullPathNameW");
@@ -44,21 +44,21 @@ WINPP_INLINE Result<std::string> GetFullPath(StringView p) {
     return winpp::ToUtf8(winpp::WStringView(buf.data(), buf.size()));
 }
 
-WINPP_INLINE bool Exists(StringView p) {
+WINPP_INLINE bool exists(StringView p) {
     const winpp::WideString wp(p);
     return ::GetFileAttributesW(wp.c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 
-WINPP_INLINE Result<void> Remove(StringView p) {
+WINPP_INLINE result<void> remove(StringView p) {
     const winpp::WideString wp(p);
     if (!::DeleteFileW(wp.c_str())) return winpp::CaptureLastError("DeleteFileW");
-    return Result<void>();
+    return result<void>();
 }
 
-WINPP_INLINE Result<std::string> GetKnownFolder(int csidl) {
+WINPP_INLINE result<std::string> GetKnownFolder(int csidl) {
     wchar_t buf[MAX_PATH];
     const HRESULT hr = ::SHGetFolderPathW(nullptr, csidl, nullptr, 0, buf);
-    if (FAILED(hr)) return winpp::Error(static_cast<unsigned long>(hr), "SHGetFolderPathW");
+    if (FAILED(hr)) return winpp::error(static_cast<unsigned long>(hr), "SHGetFolderPathW");
     return winpp::ToUtf8(winpp::WStringView(buf));
 }
 

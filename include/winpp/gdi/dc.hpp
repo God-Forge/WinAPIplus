@@ -36,18 +36,18 @@ public:
     HDC  GetNative() const noexcept { return m_hDc; }
 
     // 借用外部 DC（如 BeginPaint 拿到的），析构不释放
-    static DeviceContext Borrow(HDC h) noexcept;
+    static DeviceContext borrow(HDC h) noexcept;
 
     // 窗口 DC（GetDC / ReleaseDC）；hwnd 传 nullptr 表示屏幕 DC
-    static Result<DeviceContext> FromWindow(HWND hwnd);
+    static result<DeviceContext> FromWindow(HWND hwnd);
 
     // 内存 DC（CreateCompatibleDC / DeleteDC）
-    static Result<DeviceContext> CreateCompatible(HDC src);
+    static result<DeviceContext> CreateCompatible(HDC src);
 
-    void Release() noexcept;
+    void release() noexcept;
 
     // ---- 绘制 ----
-    void FillRect(const RECT& rc, HBRUSH Brush) noexcept;
+    void FillRect(const RECT& rc, HBRUSH brush) noexcept;
     void TextOut(int x, int y, StringView GetText);
     void TextRect(const RECT& rc, StringView GetText, unsigned format = DT_LEFT);
     void SetTextColor(COLORREF color) noexcept;
@@ -73,12 +73,12 @@ public:
     BackBuffer& operator=(const BackBuffer&) = delete;
     ~BackBuffer();
 
-    static Result<BackBuffer> Create(HDC target, int width, int height);
+    static result<BackBuffer> create(HDC target, int width, int height);
 
     bool IsValid() const noexcept { return m_hMemDc != nullptr; }
     HDC  GetNative() const noexcept { return m_hMemDc; }
 
-    void Flush(int x = 0, int y = 0) noexcept;
+    void flush(int x = 0, int y = 0) noexcept;
 
 private:
     void destroy() noexcept;

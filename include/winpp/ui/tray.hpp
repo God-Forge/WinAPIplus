@@ -28,9 +28,9 @@ public:
     TrayIcon& operator=(const TrayIcon&) = delete;
 
     // 添加托盘图标。owner 接收 uCallbackMessage（WM_APP + 1）。
-    Result<void> add(HWND owner, unsigned int id, StringView tooltip, HICON icon = nullptr);
+    result<void> add(HWND owner, unsigned int id, StringView tooltip, HICON icon = nullptr);
 
-    void Remove();
+    void remove();
     void SetTooltip(StringView tooltip);
 
     bool IsAdded() const noexcept { return m_bAdded; }

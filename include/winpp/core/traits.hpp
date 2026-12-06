@@ -20,7 +20,7 @@ namespace winpp {
 struct FileTraits {
     typedef HANDLE value_type;
     static value_type invalid() noexcept { return INVALID_HANDLE_VALUE; }
-    static void Close(value_type h) noexcept {
+    static void close(value_type h) noexcept {
         if (h != INVALID_HANDLE_VALUE && h != nullptr) ::CloseHandle(h);
     }
 };
@@ -29,58 +29,58 @@ struct FileTraits {
 struct EventTraits {
     typedef HANDLE value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void Close(value_type h) noexcept { if (h != nullptr) ::CloseHandle(h); }
+    static void close(value_type h) noexcept { if (h != nullptr) ::CloseHandle(h); }
 };
 
 struct MutexTraits {
     typedef HANDLE value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void Close(value_type h) noexcept { if (h != nullptr) ::CloseHandle(h); }
+    static void close(value_type h) noexcept { if (h != nullptr) ::CloseHandle(h); }
 };
 
 struct SemaphoreTraits {
     typedef HANDLE value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void Close(value_type h) noexcept { if (h != nullptr) ::CloseHandle(h); }
+    static void close(value_type h) noexcept { if (h != nullptr) ::CloseHandle(h); }
 };
 
 // 模块（DLL）句柄：用 FreeLibrary 释放
 struct ModuleTraits {
     typedef HMODULE value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void Close(value_type h) noexcept { if (h != nullptr) ::FreeLibrary(h); }
+    static void close(value_type h) noexcept { if (h != nullptr) ::FreeLibrary(h); }
 };
 
 // 注册表键：用 RegCloseKey 释放
 struct RegistryTraits {
     typedef HKEY value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void Close(value_type h) noexcept { if (h != nullptr) ::RegCloseKey(h); }
+    static void close(value_type h) noexcept { if (h != nullptr) ::RegCloseKey(h); }
 };
 
 // GDI 对象：统一用 DeleteObject 释放
 struct PenTraits {
     typedef HPEN value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void Close(value_type h) noexcept { if (h != nullptr) ::DeleteObject(h); }
+    static void close(value_type h) noexcept { if (h != nullptr) ::DeleteObject(h); }
 };
 
 struct BrushTraits {
     typedef HBRUSH value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void Close(value_type h) noexcept { if (h != nullptr) ::DeleteObject(h); }
+    static void close(value_type h) noexcept { if (h != nullptr) ::DeleteObject(h); }
 };
 
 struct FontTraits {
     typedef HFONT value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void Close(value_type h) noexcept { if (h != nullptr) ::DeleteObject(h); }
+    static void close(value_type h) noexcept { if (h != nullptr) ::DeleteObject(h); }
 };
 
 struct BitmapTraits {
     typedef HBITMAP value_type;
     static value_type invalid() noexcept { return nullptr; }
-    static void Close(value_type h) noexcept { if (h != nullptr) ::DeleteObject(h); }
+    static void close(value_type h) noexcept { if (h != nullptr) ::DeleteObject(h); }
 };
 
 typedef BasicHandle<FileTraits>      FileHandle;

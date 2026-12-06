@@ -15,15 +15,15 @@
 namespace winpp {
 namespace sys {
 
-WINPP_INLINE Result<std::string> GetEnv(StringView name) {
+WINPP_INLINE result<std::string> GetEnv(StringView name) {
     const winpp::WideString wname(name);
     const DWORD need = ::GetEnvironmentVariableW(wname.c_str(), nullptr, 0);
     if (need == 0) {
         const DWORD err = ::GetLastError();
         if (err == ERROR_ENVVAR_NOT_FOUND) {
-            return winpp::Error(203u, "GetEnvironmentVariableW");  // ERROR_ENVVAR_NOT_FOUND
+            return winpp::error(203u, "GetEnvironmentVariableW");  // ERROR_ENVVAR_NOT_FOUND
         }
-        return winpp::Error(static_cast<unsigned long>(err), "GetEnvironmentVariableW");
+        return winpp::error(static_cast<unsigned long>(err), "GetEnvironmentVariableW");
     }
 
     std::wstring buf(static_cast<std::size_t>(need), L'\0');
@@ -33,21 +33,21 @@ WINPP_INLINE Result<std::string> GetEnv(StringView name) {
     return winpp::ToUtf8(winpp::WStringView(buf.data(), buf.size()));
 }
 
-WINPP_INLINE Result<void> SetEnv(StringView name, StringView Value) {
+WINPP_INLINE result<void> SetEnv(StringView name, StringView value) {
     const winpp::WideString wname(name);
-    const winpp::WideString wvalue(Value);
+    const winpp::WideString wvalue(value);
     if (!::SetEnvironmentVariableW(wname.c_str(), wvalue.c_str())) {
         return winpp::CaptureLastError("SetEnvironmentVariableW");
     }
-    return Result<void>();
+    return result<void>();
 }
 
-WINPP_INLINE Result<void> UnsetEnv(StringView name) {
+WINPP_INLINE result<void> UnsetEnv(StringView name) {
     const winpp::WideString wname(name);
     if (!::SetEnvironmentVariableW(wname.c_str(), nullptr)) {
         return winpp::CaptureLastError("SetEnvironmentVariableW");
     }
-    return Result<void>();
+    return result<void>();
 }
 
 WINPP_INLINE std::string ExpandEnv(StringView input) {

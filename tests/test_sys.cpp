@@ -7,41 +7,41 @@
 // 注册表
 // ---------------------------------------------------------------
 WINPP_TEST_CASE("注册表：读取已知键") {
-    auto k = winpp::sys::Key::Open(HKEY_CURRENT_USER, "Software", KEY_READ);
+    auto k = winpp::sys::key::open(HKEY_CURRENT_USER, "Software", KEY_READ);
     WINPP_CHECK(static_cast<bool>(k));
 }
 
 WINPP_TEST_CASE("注册表：写入、读取、删除（受限环境自动跳过）") {
     const char* subkey = "Software\\WinAPPTests\\UnitTest";
 
-    auto k = winpp::sys::Key::Create(HKEY_CURRENT_USER, subkey, KEY_ALL_ACCESS);
+    auto k = winpp::sys::key::create(HKEY_CURRENT_USER, subkey, KEY_ALL_ACCESS);
     if (!k) {
         // 部分受限进程只能读注册表，写会被拒绝（ERROR_ACCESS_DENIED）
         WINPP_CHECK(true);
         return;
     }
 
-    WINPP_CHECK(static_cast<bool>(k.Value().SetString("Name", "值")));
+    WINPP_CHECK(static_cast<bool>(k.value().SetString("Name", "值")));
 
-    auto Get = k.Value().GetString("Name");
-    WINPP_CHECK(static_cast<bool>(Get));
-    if (Get) WINPP_CHECK_EQ(Get.Value(), std::string("值"));
+    auto get = k.value().GetString("Name");
+    WINPP_CHECK(static_cast<bool>(get));
+    if (get) WINPP_CHECK_EQ(get.value(), std::string("值"));
 
-    WINPP_CHECK(static_cast<bool>(k.Value().SetDword("Count", 42)));
-    auto gd = k.Value().GetDword("Count");
+    WINPP_CHECK(static_cast<bool>(k.value().SetDword("Count", 42)));
+    auto gd = k.value().GetDword("Count");
     WINPP_CHECK(static_cast<bool>(gd));
-    if (gd) WINPP_CHECK_EQ(gd.Value(), 42u);
+    if (gd) WINPP_CHECK_EQ(gd.value(), 42u);
 
-    k = winpp::sys::Key();
+    k = winpp::sys::key();
 
-    auto parent = winpp::sys::Key::Open(HKEY_CURRENT_USER, "Software\\WinAPPTests", KEY_ALL_ACCESS);
+    auto parent = winpp::sys::key::open(HKEY_CURRENT_USER, "Software\\WinAPPTests", KEY_ALL_ACCESS);
     if (parent) {
-        WINPP_CHECK(static_cast<bool>(parent.Value().RemoveTree("UnitTest")));
+        WINPP_CHECK(static_cast<bool>(parent.value().RemoveTree("UnitTest")));
     }
 }
 
 WINPP_TEST_CASE("注册表：打开不存在的键返回错误") {
-    auto k = winpp::sys::Key::Open(HKEY_CURRENT_USER, "Software\\WinAPPTests\\NoSuchKey_12345");
+    auto k = winpp::sys::key::open(HKEY_CURRENT_USER, "Software\\WinAPPTests\\NoSuchKey_12345");
     WINPP_CHECK(!k);
 }
 
@@ -55,7 +55,7 @@ WINPP_TEST_CASE("环境变量：设置、读取、删除") {
 
     auto v = winpp::sys::GetEnv(name);
     WINPP_CHECK(static_cast<bool>(v));
-    if (v) WINPP_CHECK_EQ(v.Value(), std::string("hello"));
+    if (v) WINPP_CHECK_EQ(v.value(), std::string("hello"));
 
     WINPP_CHECK(static_cast<bool>(winpp::sys::UnsetEnv(name)));
 
@@ -65,8 +65,8 @@ WINPP_TEST_CASE("环境变量：设置、读取、删除") {
 
 WINPP_TEST_CASE("环境变量：ExpandEnv 展开引用") {
     WINPP_CHECK(static_cast<bool>(winpp::sys::SetEnv("WINPP_EXPAND_BASE", "D:\\demo")));
-    const std::string r = winpp::sys::ExpandEnv("%WINPP_EXPAND_BASE%\\File.txt");
-    WINPP_CHECK_EQ(r, std::string("D:\\demo\\File.txt"));
+    const std::string r = winpp::sys::ExpandEnv("%WINPP_EXPAND_BASE%\\file.txt");
+    WINPP_CHECK_EQ(r, std::string("D:\\demo\\file.txt"));
     WINPP_CHECK(static_cast<bool>(winpp::sys::UnsetEnv("WINPP_EXPAND_BASE")));
 }
 
@@ -100,7 +100,7 @@ WINPP_TEST_CASE("剪贴板：写入后读回") {
         return;
     }
 
-    auto Get = winpp::ui::GetClipboardText();
-    WINPP_CHECK(static_cast<bool>(Get));
-    if (Get) WINPP_CHECK_EQ(Get.Value(), GetText);
+    auto get = winpp::ui::GetClipboardText();
+    WINPP_CHECK(static_cast<bool>(get));
+    if (get) WINPP_CHECK_EQ(get.value(), GetText);
 }

@@ -58,8 +58,8 @@ public:
         : data_(s), size_(s ? std::char_traits<CharT>::length(s) : 0) {}
     BasicStringView(const CharT* s, size_type n) noexcept : data_(s), size_(n) {}
 
-    template <class Traits, class Alloc>
-    BasicStringView(const std::basic_string<CharT, Traits, Alloc>& s) noexcept
+    template <class traits, class Alloc>
+    BasicStringView(const std::basic_string<CharT, traits, Alloc>& s) noexcept
         : data_(s.data()), size_(s.size()) {}
 
     const CharT* data() const noexcept { return data_; }

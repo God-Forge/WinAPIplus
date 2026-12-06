@@ -26,7 +26,7 @@ inline DeviceContext::DeviceContext(DeviceContext&& other) noexcept
 
 inline DeviceContext& DeviceContext::operator=(DeviceContext&& other) noexcept {
     if (this != &other) {
-        Release();
+        release();
         m_hDc = other.m_hDc;
         m_hOwner = other.m_hOwner;
         m_bOwns = other.m_bOwns;
@@ -38,10 +38,10 @@ inline DeviceContext& DeviceContext::operator=(DeviceContext&& other) noexcept {
 }
 
 inline DeviceContext::~DeviceContext() {
-    Release();
+    release();
 }
 
-inline void DeviceContext::Release() noexcept {
+inline void DeviceContext::release() noexcept {
     if (m_hDc == nullptr) return;
     if (m_bOwns) {
         if (m_hOwner != nullptr) {
@@ -55,14 +55,14 @@ inline void DeviceContext::Release() noexcept {
     m_bOwns = false;
 }
 
-inline DeviceContext DeviceContext::Borrow(HDC h) noexcept {
+inline DeviceContext DeviceContext::borrow(HDC h) noexcept {
     DeviceContext d;
     d.m_hDc = h;
     d.m_bOwns = false;
     return d;
 }
 
-inline Result<DeviceContext> DeviceContext::FromWindow(HWND hwnd) {
+inline result<DeviceContext> DeviceContext::FromWindow(HWND hwnd) {
     const HDC h = ::GetDC(hwnd);
     if (h == nullptr) return winpp::CaptureLastError("GetDC");
 
@@ -73,7 +73,7 @@ inline Result<DeviceContext> DeviceContext::FromWindow(HWND hwnd) {
     return d;
 }
 
-inline Result<DeviceContext> DeviceContext::CreateCompatible(HDC src) {
+inline result<DeviceContext> DeviceContext::CreateCompatible(HDC src) {
     const HDC h = ::CreateCompatibleDC(src);
     if (h == nullptr) return winpp::CaptureLastError("CreateCompatibleDC");
 
@@ -83,8 +83,8 @@ inline Result<DeviceContext> DeviceContext::CreateCompatible(HDC src) {
     return d;
 }
 
-inline void DeviceContext::FillRect(const RECT& rc, HBRUSH Brush) noexcept {
-    if (m_hDc != nullptr) ::FillRect(m_hDc, &rc, Brush);
+inline void DeviceContext::FillRect(const RECT& rc, HBRUSH brush) noexcept {
+    if (m_hDc != nullptr) ::FillRect(m_hDc, &rc, brush);
 }
 
 inline void DeviceContext::TextOut(int x, int y, StringView GetText) {
@@ -181,9 +181,9 @@ inline void BackBuffer::destroy() noexcept {
     m_nHeight = 0;
 }
 
-inline Result<BackBuffer> BackBuffer::Create(HDC target, int width, int height) {
+inline result<BackBuffer> BackBuffer::create(HDC target, int width, int height) {
     if (target == nullptr || width <= 0 || height <= 0) {
-        return winpp::Error(87u, "BackBuffer::Create");  // ERROR_INVALID_PARAMETER
+        return winpp::error(87u, "BackBuffer::create");  // ERROR_INVALID_PARAMETER
     }
 
     const HDC mem = ::CreateCompatibleDC(target);
@@ -207,7 +207,7 @@ inline Result<BackBuffer> BackBuffer::Create(HDC target, int width, int height) 
     return bb;
 }
 
-inline void BackBuffer::Flush(int x, int y) noexcept {
+inline void BackBuffer::flush(int x, int y) noexcept {
     if (m_hMemDc == nullptr || m_hTarget == nullptr) return;
     ::BitBlt(m_hTarget, x, y, m_nWidth, m_nHeight, m_hMemDc, 0, 0, SRCCOPY);
 }
@@ -215,26 +215,26 @@ inline void BackBuffer::Flush(int x, int y) noexcept {
 // ---------------------------------------------------------------
 // GDI 对象工厂
 // ---------------------------------------------------------------
-inline Result<Pen> MakePen(COLORREF color, int width, int style) {
+inline result<pen> MakePen(COLORREF color, int width, int style) {
     const HPEN h = ::CreatePen(style, width, color);
     if (h == nullptr) return winpp::CaptureLastError("CreatePen");
-    return Pen(h);
+    return pen(h);
 }
 
-inline Result<Brush> MakeSolidBrush(COLORREF color) {
+inline result<brush> MakeSolidBrush(COLORREF color) {
     const HBRUSH h = ::CreateSolidBrush(color);
     if (h == nullptr) return winpp::CaptureLastError("CreateSolidBrush");
-    return Brush(h);
+    return brush(h);
 }
 
-inline Result<Font> MakeFont(StringView face, int height, int weight) {
+inline result<font> MakeFont(StringView face, int height, int weight) {
     const winpp::WideString wface(face);
     const HFONT h = ::CreateFontW(
         height, 0, 0, 0, weight, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
         CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, wface.c_str());
     if (h == nullptr) return winpp::CaptureLastError("CreateFontW");
-    return Font(h);
+    return font(h);
 }
 
 }  // namespace gdi

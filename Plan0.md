@@ -588,8 +588,8 @@ C++20 及以上还可以写成 `run({.command_line = "git status", .capture_stdo
 | 元素 | 约定 | 示例 |
 | --- | --- | --- |
 | 命名空间 | 小写短名（与标准库一致，避免 `Winpp::Winpp` 的重复感） | `winpp::fs`、`winpp::ui` |
-| 类型 | 大驼峰 | `Window`、`Result`、`FileHandle`、`WindowOptions` |
-| 函数 / 方法 | 大驼峰 | `ReadText()`、`Create()`、`GetString()` |
+| 类型 | **单单词小写**；多词大驼峰 | `window`、`file`、`result`；`WindowOptions`、`FileHandle` |
+| 函数 / 方法 | **单单词小写**；多词大驼峰 | `create()`、`open()`、`run()`；`ReadText()`、`GetString()` |
 | 成员变量 | `m_` + 匈牙利类型前缀 + 大驼峰 | `m_hWnd`、`m_dwCode`、`m_pBuffer`、`m_bClosed` |
 | 参数 / 局部变量 | 匈牙利类型前缀 + 大驼峰 | `hWnd`、`pData`、n`Size`、`szPath`、`bVisible`、`dwFlags` |
 | 常量 / 枚举值 | 大驼峰（`k` 前缀保留） | `kMaxPath`、`Access::Read` |

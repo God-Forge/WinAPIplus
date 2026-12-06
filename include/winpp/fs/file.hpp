@@ -22,48 +22,48 @@ namespace winpp {
 namespace fs {
 
 enum class access {
-    Read,
-    Write,
+    read,
+    write,
     read_write
 };
 
-class WINPP_API File {
+class WINPP_API file {
 public:
-    File() noexcept : m_hFile() {}
-    explicit File(HANDLE h) noexcept : m_hFile(h) {}
+    file() noexcept : m_hFile() {}
+    explicit file(HANDLE h) noexcept : m_hFile(h) {}
 
-    File(File&& other) noexcept : m_hFile(std::move(other.m_hFile)) {}
-    File& operator=(File&& other) noexcept {
+    file(file&& other) noexcept : m_hFile(std::move(other.m_hFile)) {}
+    file& operator=(file&& other) noexcept {
         if (this != &other) m_hFile = std::move(other.m_hFile);
         return *this;
     }
 
-    File(const File&) = delete;
-    File& operator=(const File&) = delete;
+    file(const file&) = delete;
+    file& operator=(const file&) = delete;
 
-    ~File() {}
+    ~file() {}
 
     bool   IsValid() const noexcept { return m_hFile.IsValid(); }
-    HANDLE GetNative() const noexcept { return m_hFile.Get(); }
-    void   Close() noexcept { m_hFile.Reset(); }
+    HANDLE GetNative() const noexcept { return m_hFile.get(); }
+    void   close() noexcept { m_hFile.reset(); }
 
     // 读整个文件为 UTF-8 文本（自动识别 BOM）。
-    WINPP_NODISCARD Result<std::string> ReadText() const;
+    WINPP_NODISCARD result<std::string> ReadText() const;
 
     // 读整个文件为原始字节。
-    WINPP_NODISCARD Result<std::vector<unsigned char> > ReadAll() const;
+    WINPP_NODISCARD result<std::vector<unsigned char> > ReadAll() const;
 
     // 写入 UTF-8 文本。
-    WINPP_NODISCARD Result<void> Write(StringView data);
+    WINPP_NODISCARD result<void> write(StringView data);
 
-    WINPP_NODISCARD Result<unsigned long long> GetSize() const;
+    WINPP_NODISCARD result<unsigned long long> GetSize() const;
 
 private:
     winpp::FileHandle m_hFile;
 };
 
-// 打开文件。Write 模式使用 CREATE_ALWAYS（不存在则创建、存在则截断）。
-WINPP_NODISCARD WINPP_API Result<File> Open(StringView path, access acc);
+// 打开文件。write 模式使用 CREATE_ALWAYS（不存在则创建、存在则截断）。
+WINPP_NODISCARD WINPP_API result<file> open(StringView path, access acc);
 
 }  // namespace fs
 }  // namespace winpp

@@ -20,15 +20,15 @@ namespace winpp {
 namespace com {
 
 // 初始化 COM（STA）。重复调用是安全的。
-inline Result<void> Initialize() {
+inline result<void> initialize() {
     const HRESULT hr = ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(hr)) {
-        return winpp::Error(static_cast<unsigned long>(hr), "CoInitializeEx");
+        return winpp::error(static_cast<unsigned long>(hr), "CoInitializeEx");
     }
-    return Result<void>();
+    return result<void>();
 }
 
-inline void Uninitialize() {
+inline void uninitialize() {
     ::CoUninitialize();
 }
 
@@ -42,7 +42,7 @@ public:
 
     ComPtr& operator=(ComPtr&& other) noexcept {
         if (this != &other) {
-            Reset();
+            reset();
             m_pUnknown = other.m_pUnknown;
             other.m_pUnknown = nullptr;
         }
@@ -52,19 +52,19 @@ public:
     ComPtr(const ComPtr&) = delete;
     ComPtr& operator=(const ComPtr&) = delete;
 
-    ~ComPtr() { Reset(); }
+    ~ComPtr() { reset(); }
 
-    T*  Get() const noexcept { return m_pUnknown; }
-    T** Put() noexcept { Reset(); return &m_pUnknown; }
+    T*  get() const noexcept { return m_pUnknown; }
+    T** put() noexcept { reset(); return &m_pUnknown; }
     T*  operator->() const noexcept { return m_pUnknown; }
     explicit operator bool() const noexcept { return m_pUnknown != nullptr; }
 
-    void Reset(T* p = nullptr) noexcept {
+    void reset(T* p = nullptr) noexcept {
         if (m_pUnknown != nullptr) m_pUnknown->Release();
         m_pUnknown = p;
     }
 
-    T* Detach() noexcept {
+    T* detach() noexcept {
         T* p = m_pUnknown;
         m_pUnknown = nullptr;
         return p;
@@ -76,12 +76,12 @@ private:
 
 // 按 CLSID + IID 创建对象
 template <class T>
-WINPP_NODISCARD Result<ComPtr<T>> Create(REFCLSID clsid, REFIID iid) {
+WINPP_NODISCARD result<ComPtr<T>> create(REFCLSID clsid, REFIID iid) {
     ComPtr<T> p;
     const HRESULT hr = ::CoCreateInstance(clsid, nullptr, CLSCTX_INPROC_SERVER,
-                                          iid, reinterpret_cast<void**>(p.Put()));
+                                          iid, reinterpret_cast<void**>(p.put()));
     if (FAILED(hr)) {
-        return winpp::Error(static_cast<unsigned long>(hr), "CoCreateInstance");
+        return winpp::error(static_cast<unsigned long>(hr), "CoCreateInstance");
     }
     return p;
 }

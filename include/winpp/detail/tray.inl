@@ -10,11 +10,11 @@ inline TrayIcon::TrayIcon() noexcept : m_bAdded(false) {
 }
 
 inline TrayIcon::~TrayIcon() {
-    Remove();
+    remove();
 }
 
-inline Result<void> TrayIcon::add(HWND owner, unsigned int id, StringView tooltip, HICON icon) {
-    if (m_bAdded) Remove();
+inline result<void> TrayIcon::add(HWND owner, unsigned int id, StringView tooltip, HICON icon) {
+    if (m_bAdded) remove();
 
     ::ZeroMemory(&m_nid, sizeof(m_nid));
     m_nid.cbSize = sizeof(m_nid);
@@ -31,10 +31,10 @@ inline Result<void> TrayIcon::add(HWND owner, unsigned int id, StringView toolti
         return winpp::CaptureLastError("Shell_NotifyIconW(NIM_ADD)");
     }
     m_bAdded = true;
-    return Result<void>();
+    return result<void>();
 }
 
-inline void TrayIcon::Remove() {
+inline void TrayIcon::remove() {
     if (!m_bAdded) return;
     ::Shell_NotifyIconW(NIM_DELETE, &m_nid);
     m_bAdded = false;

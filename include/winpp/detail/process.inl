@@ -20,21 +20,21 @@ namespace sys {
 namespace detail {
 
 struct pipe_pair {
-    HANDLE Read;
-    HANDLE Write;
+    HANDLE read;
+    HANDLE write;
 };
 
-WINPP_INLINE Result<pipe_pair> make_pipe() {
+WINPP_INLINE result<pipe_pair> make_pipe() {
     SECURITY_ATTRIBUTES sa;
     sa.nLength = sizeof(sa);
     sa.lpSecurityDescriptor = nullptr;
     sa.bInheritHandle = TRUE;
 
     pipe_pair p;
-    p.Read = nullptr;
-    p.Write = nullptr;
-    if (!::CreatePipe(&p.Read, &p.Write, &sa, 0)) return winpp::CaptureLastError("CreatePipe");
-    ::SetHandleInformation(p.Read, HANDLE_FLAG_INHERIT, 0);
+    p.read = nullptr;
+    p.write = nullptr;
+    if (!::CreatePipe(&p.read, &p.write, &sa, 0)) return winpp::CaptureLastError("CreatePipe");
+    ::SetHandleInformation(p.read, HANDLE_FLAG_INHERIT, 0);
     return p;
 }
 
@@ -57,15 +57,15 @@ WINPP_INLINE void close_quietly(HANDLE& h) noexcept {
 
 }  // namespace detail
 
-WINPP_INLINE Result<ProcessResult> Run(const ProcessOptions& opts) {
+WINPP_INLINE result<ProcessResult> run(const ProcessOptions& opts) {
     ProcessResult result;
 
     detail::pipe_pair out_pipe;
-    out_pipe.Read = nullptr;
-    out_pipe.Write = nullptr;
+    out_pipe.read = nullptr;
+    out_pipe.write = nullptr;
     detail::pipe_pair err_pipe;
-    err_pipe.Read = nullptr;
-    err_pipe.Write = nullptr;
+    err_pipe.read = nullptr;
+    err_pipe.write = nullptr;
 
     if (opts.capture_stdout) {
         WINPP_TRY(p, detail::make_pipe());
@@ -83,13 +83,13 @@ WINPP_INLINE Result<ProcessResult> Run(const ProcessOptions& opts) {
     ::ZeroMemory(&si, sizeof(si));
     si.cb = sizeof(si);
 
-    if (out_pipe.Write != nullptr || err_pipe.Write != nullptr) {
+    if (out_pipe.write != nullptr || err_pipe.write != nullptr) {
         si.dwFlags |= STARTF_USESTDHANDLES;
         si.hStdInput = ::GetStdHandle(STD_INPUT_HANDLE);
-        si.hStdOutput = out_pipe.Write ? out_pipe.Write : ::GetStdHandle(STD_OUTPUT_HANDLE);
-        si.hStdError = err_pipe.Write
-                           ? err_pipe.Write
-                           : (out_pipe.Write ? out_pipe.Write : ::GetStdHandle(STD_ERROR_HANDLE));
+        si.hStdOutput = out_pipe.write ? out_pipe.write : ::GetStdHandle(STD_OUTPUT_HANDLE);
+        si.hStdError = err_pipe.write
+                           ? err_pipe.write
+                           : (out_pipe.write ? out_pipe.write : ::GetStdHandle(STD_ERROR_HANDLE));
     }
 
     PROCESS_INFORMATION pi;
@@ -108,26 +108,26 @@ WINPP_INLINE Result<ProcessResult> Run(const ProcessOptions& opts) {
         &pi);
 
     // 父进程不再需要写端，关掉后子进程退出时读端才能读到 EOF。
-    detail::close_quietly(out_pipe.Write);
-    detail::close_quietly(err_pipe.Write);
+    detail::close_quietly(out_pipe.write);
+    detail::close_quietly(err_pipe.write);
 
     if (!Ok) {
-        detail::close_quietly(out_pipe.Read);
-        detail::close_quietly(err_pipe.Read);
+        detail::close_quietly(out_pipe.read);
+        detail::close_quietly(err_pipe.read);
         return winpp::CaptureLastError("CreateProcessW");
     }
 
     // 两个管道各开一个线程读，避免子进程输出过多时互相阻塞。
     std::thread t_out;
     std::thread t_err;
-    if (out_pipe.Read != nullptr) {
+    if (out_pipe.read != nullptr) {
         t_out = std::thread([&result, &out_pipe]() {
-            result.out = detail::drain(out_pipe.Read);
+            result.out = detail::drain(out_pipe.read);
         });
     }
-    if (err_pipe.Read != nullptr) {
+    if (err_pipe.read != nullptr) {
         t_err = std::thread([&result, &err_pipe]() {
-            result.err = detail::drain(err_pipe.Read);
+            result.err = detail::drain(err_pipe.read);
         });
     }
 
@@ -142,15 +142,15 @@ WINPP_INLINE Result<ProcessResult> Run(const ProcessOptions& opts) {
 
     ::CloseHandle(pi.hThread);
     ::CloseHandle(pi.hProcess);
-    detail::close_quietly(out_pipe.Read);
-    detail::close_quietly(err_pipe.Read);
+    detail::close_quietly(out_pipe.read);
+    detail::close_quietly(err_pipe.read);
 
     return result;
 }
 
-WINPP_INLINE Process::Process() noexcept : m_hProcess(nullptr), m_hThread(nullptr) {}
+WINPP_INLINE process::process() noexcept : m_hProcess(nullptr), m_hThread(nullptr) {}
 
-WINPP_INLINE Process::Process(Process&& other) noexcept
+WINPP_INLINE process::process(process&& other) noexcept
     : m_hProcess(other.m_hProcess),
       m_hThread(other.m_hThread),
       m_strOut(std::move(other.m_strOut)),
@@ -159,7 +159,7 @@ WINPP_INLINE Process::Process(Process&& other) noexcept
     other.m_hThread = nullptr;
 }
 
-WINPP_INLINE Process& Process::operator=(Process&& other) noexcept {
+WINPP_INLINE process& process::operator=(process&& other) noexcept {
     if (this != &other) {
         if (m_hProcess != nullptr) ::CloseHandle(m_hProcess);
         if (m_hThread != nullptr) ::CloseHandle(m_hThread);
@@ -173,16 +173,16 @@ WINPP_INLINE Process& Process::operator=(Process&& other) noexcept {
     return *this;
 }
 
-WINPP_INLINE Process::~Process() {
+WINPP_INLINE process::~process() {
     if (m_hProcess != nullptr) ::CloseHandle(m_hProcess);
     if (m_hThread != nullptr) ::CloseHandle(m_hThread);
 }
 
-WINPP_INLINE bool Process::IsValid() const noexcept { return m_hProcess != nullptr; }
+WINPP_INLINE bool process::IsValid() const noexcept { return m_hProcess != nullptr; }
 
-WINPP_INLINE HANDLE Process::GetNative() const noexcept { return m_hProcess; }
+WINPP_INLINE HANDLE process::GetNative() const noexcept { return m_hProcess; }
 
-WINPP_INLINE Result<Process> Process::Spawn(const ProcessOptions& opts) {
+WINPP_INLINE result<process> process::spawn(const ProcessOptions& opts) {
     std::wstring cmdline = winpp::ToWide(opts.command_line);
     std::wstring wdir = winpp::ToWide(opts.working_dir);
 
@@ -198,26 +198,26 @@ WINPP_INLINE Result<Process> Process::Spawn(const ProcessOptions& opts) {
                                      wdir.empty() ? nullptr : &wdir[0], &si, &pi);
     if (!Ok) return winpp::CaptureLastError("CreateProcessW");
 
-    Process p;
+    process p;
     p.m_hProcess = pi.hProcess;
     p.m_hThread = pi.hThread;
     return p;
 }
 
-WINPP_INLINE Result<unsigned long> Process::Wait() noexcept {
-    if (m_hProcess == nullptr) return winpp::Error(6u, "Process::Wait");
+WINPP_INLINE result<unsigned long> process::wait() noexcept {
+    if (m_hProcess == nullptr) return winpp::error(6u, "process::wait");
     ::WaitForSingleObject(m_hProcess, INFINITE);
     DWORD code = 0;
     if (!::GetExitCodeProcess(m_hProcess, &code)) return winpp::CaptureLastError("GetExitCodeProcess");
     return static_cast<unsigned long>(code);
 }
 
-WINPP_INLINE void Process::Kill(unsigned long exit_code) noexcept {
+WINPP_INLINE void process::kill(unsigned long exit_code) noexcept {
     if (m_hProcess != nullptr) ::TerminateProcess(m_hProcess, static_cast<UINT>(exit_code));
 }
 
-WINPP_INLINE const std::string& Process::GetCapturedStdout() const noexcept { return m_strOut; }
-WINPP_INLINE const std::string& Process::GetCapturedStderr() const noexcept { return m_strErr; }
+WINPP_INLINE const std::string& process::GetCapturedStdout() const noexcept { return m_strOut; }
+WINPP_INLINE const std::string& process::GetCapturedStderr() const noexcept { return m_strErr; }
 
 }  // namespace sys
 }  // namespace winpp

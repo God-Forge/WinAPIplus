@@ -16,13 +16,13 @@
 namespace winpp {
 namespace ui {
 
-WINPP_INLINE Result<std::string> GetClipboardText() {
+WINPP_INLINE result<std::string> GetClipboardText() {
     if (!::OpenClipboard(nullptr)) return winpp::CaptureLastError("OpenClipboard");
 
     HANDLE h = ::GetClipboardData(CF_UNICODETEXT);
     if (h == nullptr) {
         ::CloseClipboard();
-        return winpp::Error(0u, "剪贴板中没有文本");
+        return winpp::error(0u, "剪贴板中没有文本");
     }
 
     const wchar_t* p = static_cast<const wchar_t*>(::GlobalLock(h));
@@ -37,7 +37,7 @@ WINPP_INLINE Result<std::string> GetClipboardText() {
     return result;
 }
 
-WINPP_INLINE Result<void> SetClipboardText(StringView GetText) {
+WINPP_INLINE result<void> SetClipboardText(StringView GetText) {
     const winpp::WideString w(GetText);
     const std::size_t bytes = (w.str().size() + 1) * sizeof(wchar_t);
 
@@ -67,7 +67,7 @@ WINPP_INLINE Result<void> SetClipboardText(StringView GetText) {
 
     // SetClipboardData 成功后，内存归系统所有，不要 GlobalFree。
     ::CloseClipboard();
-    return Result<void>();
+    return result<void>();
 }
 
 }  // namespace ui

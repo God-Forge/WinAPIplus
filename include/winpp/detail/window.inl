@@ -12,7 +12,7 @@ inline const wchar_t* window_class_name() {
 
 }  // namespace detail
 
-inline Window::Window(Window&& other) noexcept
+inline window::window(window&& other) noexcept
     : m_hWnd(other.m_hWnd), m_mapHandlers(std::move(other.m_mapHandlers)) {
     other.m_hWnd = nullptr;
     if (m_hWnd != nullptr) {
@@ -20,7 +20,7 @@ inline Window::Window(Window&& other) noexcept
     }
 }
 
-inline Window& Window::operator=(Window&& other) noexcept {
+inline window& window::operator=(window&& other) noexcept {
     if (this != &other) {
         if (m_hWnd != nullptr && ::IsWindow(m_hWnd)) ::DestroyWindow(m_hWnd);
         m_hWnd = other.m_hWnd;
@@ -33,44 +33,44 @@ inline Window& Window::operator=(Window&& other) noexcept {
     return *this;
 }
 
-inline Window::~Window() {
+inline window::~window() {
     if (m_hWnd != nullptr && ::IsWindow(m_hWnd)) {
         ::DestroyWindow(m_hWnd);
     }
     m_hWnd = nullptr;
 }
 
-inline bool Window::IsValid() const noexcept {
+inline bool window::IsValid() const noexcept {
     return m_hWnd != nullptr && ::IsWindow(m_hWnd) != 0;
 }
 
-inline void Window::Show(int cmd) noexcept {
+inline void window::show(int cmd) noexcept {
     if (m_hWnd != nullptr) ::ShowWindow(m_hWnd, cmd);
 }
 
-inline void Window::Hide() noexcept {
+inline void window::hide() noexcept {
     if (m_hWnd != nullptr) ::ShowWindow(m_hWnd, SW_HIDE);
 }
 
-inline void Window::Close() noexcept {
+inline void window::close() noexcept {
     if (m_hWnd != nullptr) ::PostMessageW(m_hWnd, WM_CLOSE, 0, 0);
 }
 
-inline void Window::SetTitle(StringView title) {
+inline void window::SetTitle(StringView title) {
     if (m_hWnd == nullptr) return;
     const winpp::WideString w(title);
     ::SetWindowTextW(m_hWnd, w.c_str());
 }
 
-inline void Window::On(UINT msg, handler h) {
+inline void window::on(UINT msg, handler h) {
     m_mapHandlers[msg] = std::move(h);
 }
 
-inline void Window::Off(UINT msg) {
+inline void window::off(UINT msg) {
     m_mapHandlers.erase(msg);
 }
 
-inline int Window::Run() {
+inline int window::run() {
     MSG msg;
     while (::GetMessageW(&msg, nullptr, 0, 0) > 0) {
         ::TranslateMessage(&msg);
@@ -79,22 +79,22 @@ inline int Window::Run() {
     return static_cast<int>(msg.wParam);
 }
 
-inline LRESULT CALLBACK Window::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+inline LRESULT CALLBACK window::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_NCCREATE) {
         CREATESTRUCTW* cs = reinterpret_cast<CREATESTRUCTW*>(lp);
-        Window* self = static_cast<Window*>(cs->lpCreateParams);
+        window* self = static_cast<window*>(cs->lpCreateParams);
         ::SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
         self->m_hWnd = hwnd;
     }
 
-    Window* self = reinterpret_cast<Window*>(::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    window* self = reinterpret_cast<window*>(::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     if (self != nullptr) {
         return self->dispatch(msg, wp, lp);
     }
     return ::DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-inline LRESULT Window::dispatch(UINT msg, WPARAM wp, LPARAM lp) {
+inline LRESULT window::dispatch(UINT msg, WPARAM wp, LPARAM lp) {
     std::unordered_map<UINT, handler>::iterator it = m_mapHandlers.find(msg);
     if (it != m_mapHandlers.end() && it->second) {
         return it->second(*this, msg, wp, lp);
@@ -105,7 +105,7 @@ inline LRESULT Window::dispatch(UINT msg, WPARAM wp, LPARAM lp) {
     return ::DefWindowProcW(m_hWnd, msg, wp, lp);
 }
 
-inline Result<Window> Window::Create(const WindowOptions& opts) {
+inline result<window> window::create(const WindowOptions& opts) {
     static bool registered = false;
     const HINSTANCE hInst = ::GetModuleHandleW(nullptr);
 
@@ -114,7 +114,7 @@ inline Result<Window> Window::Create(const WindowOptions& opts) {
         ::ZeroMemory(&wc, sizeof(wc));
         wc.cbSize = sizeof(wc);
         wc.style = CS_HREDRAW | CS_VREDRAW;
-        wc.lpfnWndProc = &Window::wnd_proc;
+        wc.lpfnWndProc = &window::wnd_proc;
         wc.hInstance = hInst;
         wc.hCursor = ::LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));  // IDC_ARROW
         wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
@@ -143,7 +143,7 @@ inline Result<Window> Window::Create(const WindowOptions& opts) {
         y = (::GetSystemMetrics(SM_CYSCREEN) - h) / 2;
     }
 
-    Window self;
+    window self;
     const winpp::WideString wtitle(opts.title);
 
     const HWND hwnd = ::CreateWindowExW(
