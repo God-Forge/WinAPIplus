@@ -223,6 +223,29 @@ cmd /c scripts\build_msvc.bat
 
 ---
 
+## 开发者环境
+
+本机开发约定（2026-12-06 更新）：
+
+| 工具 | 版本 / 路径 | 用途 |
+| --- | --- | --- |
+| PowerShell | 7.6.10（`pwsh`） | 所有脚本；**禁用 Windows PowerShell 5.1** |
+| GitHub CLI | 2.106.1（`gh`） | 仓库操作 / PR / Release / API |
+| CMake | 4.5+ | 构建 |
+| MinGW-w64 | GCC 15.3（RedPanda 自带） | MinGW 构建 |
+| MSVC | 14.52（VS 2026 自带） | MSVC 构建 |
+
+**GitHub 认证**
+
+```powershell
+gh auth login            # 本机已登录 God-Forge
+gh auth setup-git        # 让 git 复用 gh 凭据
+```
+
+**网络**：本机用 **Steam++ 加速 GitHub**——hosts 中 GitHub 域名指向 `127.0.0.1`，加速器监听 `0.0.0.0:443`。运行 `gh` / `git` 前确认 Steam++ 正在运行。WSL 可执行 `bash scripts/wsl-github.sh`，让 WSL 经 Windows host 访问 GitHub。
+
+---
+
 ## 已知限制
 
 - `sys::run` 捕获的 stdout/stderr 按**原始字节**返回，不做代码页转换。cmd 内置命令（如 `echo`）输出的是 OEM 代码页，中文环境下直接按 UTF-8 打印会乱码；需要时请自行用 `MultiByteToWideChar(CP_OEMCP, ...)` 转换。
