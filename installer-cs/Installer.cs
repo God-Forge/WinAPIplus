@@ -121,6 +121,13 @@ sealed class Installer
             var src = Path.Combine(_options.InstallDir, "include", "winpp");
             var dst = Path.Combine(mingwInclude, "winpp");
             CopyDirectory(src, dst);
+
+            var singleHeader = Path.Combine(_options.InstallDir, "WinAPIplus.h");
+            if (File.Exists(singleHeader))
+            {
+                File.Copy(singleHeader, Path.Combine(mingwInclude, "WinAPIplus.h"), true);
+            }
+
             message = $"头文件已注入：{dst}";
             return true;
         }
@@ -168,7 +175,7 @@ sealed class Installer
         }
     }
 
-    /// <summary>向 RedPanda 的 autolink.json 追加 winpp 条目（单文件编译自动链接）。</summary>
+    /// <summary>向 RedPanda 的 autolink.json 追加/更新条目（单文件编译自动链接系统库）。</summary>
     private static bool UpdateAutolink(out string message)
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
@@ -203,35 +210,66 @@ sealed class Installer
                 text = reader.ReadToEnd();
             }
 
-            if (text.Contains("winpp/winpp.hpp", StringComparison.Ordinal))
-            {
-                message = "autolink.json 已包含 winpp 条目";
-                return true;
-            }
-
-            var idx = text.LastIndexOf(']');
-            if (idx < 0)
+            if (text.LastIndexOf(']') < 0)
             {
                 message = "autolink.json 格式异常";
                 return false;
             }
 
-            const string entry =
-                "\n    {\n        \"header\": \"winpp/winpp.hpp\",\n" +
-                "        \"links\": \"-lgdi32 -lshell32 -ladvapi32 -lole32 -luser32\"\n    }";
+            const string links = "-luser32 -lgdi32 -lshell32 -ladvapi32 -lole32 -loleaut32 -luuid";
+            var headers = new[] { "winpp/winpp.hpp", "WinAPIplus.h" };
+            var changed = false;
 
-            var before = text.Substring(0, idx).TrimEnd();
-            var after = text.Substring(idx);
-            var needsComma = before.Length > 0 && before[before.Length - 1] != '[';
+            foreach (var header in headers)
+            {
+                var headerToken = "\"" + header + "\"";
+                var pos = text.IndexOf(headerToken, StringComparison.Ordinal);
+                if (pos >= 0)
+                {
+                    var objEnd = text.IndexOf('}', pos);
+                    var linksPos = text.IndexOf("\"links\"", pos, StringComparison.Ordinal);
+                    if (linksPos >= 0 && (objEnd < 0 || linksPos < objEnd))
+                    {
+                        var colon = text.IndexOf(':', linksPos + 7);
+                        var quote1 = colon >= 0 ? text.IndexOf('"', colon + 1) : -1;
+                        var quote2 = quote1 >= 0 ? text.IndexOf('"', quote1 + 1) : -1;
+                        if (quote1 >= 0 && quote2 > quote1)
+                        {
+                            var current = text.Substring(quote1 + 1, quote2 - quote1 - 1);
+                            if (current != links)
+                            {
+                                text = text.Substring(0, quote1 + 1) + links + text.Substring(quote2);
+                                changed = true;
+                            }
+                        }
+                    }
+                    continue;
+                }
 
-            var bytes = new UTF8Encoding(false).GetBytes(
-                before + (needsComma ? "," : "") + entry + "\n" + after);
+                var idx = text.LastIndexOf(']');
+                var before = text.Substring(0, idx).TrimEnd();
+                var after = text.Substring(idx);
+                var needsComma = before.Length > 0 && before[before.Length - 1] != '[';
+                var entry =
+                    "\n    {\n        \"header\": \"" + header + "\",\n" +
+                    "        \"links\": \"" + links + "\"\n    }";
+                text = before + (needsComma ? "," : "") + entry + "\n" + after;
+                changed = true;
+            }
+
+            if (!changed)
+            {
+                message = "autolink.json 已包含 winpp 与 WinAPIplus.h 自动链接条目";
+                return true;
+            }
+
+            var bytes = new UTF8Encoding(false).GetBytes(text);
             fs.SetLength(0);
             fs.Position = 0;
             fs.Write(bytes, 0, bytes.Length);
             fs.Flush();
 
-            message = "已写入 autolink.json（RedPanda 单文件编译将自动链接）";
+            message = "已写入 autolink.json（RedPanda 单文件编译将自动链接系统库）";
             return true;
         }
         catch (IOException)
@@ -274,6 +312,13 @@ sealed class Installer
             var dst = Path.Combine(_options.InstallDir, item);
             CopyDirectory(src, dst);
             Log?.Invoke($"[+] 已复制 {item}");
+        }
+
+        var singleHeader = Path.Combine(_packageRoot, "WinAPIplus.h");
+        if (File.Exists(singleHeader))
+        {
+            File.Copy(singleHeader, Path.Combine(_options.InstallDir, "WinAPIplus.h"), true);
+            Log?.Invoke("[+] 已复制 WinAPIplus.h");
         }
     }
 

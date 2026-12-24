@@ -79,8 +79,8 @@ WinAPPSetup.exe --help                  :: 查看帮助
 
 安装时勾选「注入到 IDE」，安装器会：
 
-1. 把 `winpp/` 头文件复制到 **RedPanda-C++ 的 MinGW include 目录**（`mingw64/include/winpp`）
-2. 向 RedPanda 的 `autolink.json` 追加一条链接规则
+1. 把 `winpp/` 头文件与 `WinAPIplus.h` 复制到 **RedPanda-C++ 的 MinGW include 目录**（`mingw64/include/winpp`、`mingw64/include/WinAPIplus.h`）
+2. 向 RedPanda 的 `autolink.json` 追加/更新两条链接规则（`winpp/winpp.hpp` 与 `WinAPIplus.h`），自动链接 `-luser32 -lgdi32 -lshell32 -ladvapi32 -lole32 -loleaut32 -luuid`
 
 之后在 IDE 里**新建一个 `.cpp` 直接编译**，不用建项目：
 
@@ -99,11 +99,19 @@ int main() {
 
 > **原理**：既不指定 `WINPP_HEADER_ONLY` 也不指定 `WINPP_STATIC`/`WINPP_USE_SHARED` 时，`export.hpp` 会自动判定为 **header-only**，所有实现内联编译，因此单文件无需链接预编译库，也避免不同标准下 `StringView` 的 ABI 差异。
 
+**手动放入默认 include 的情况**：若已把 `include/winpp` 与 `WinAPIplus.h` 放进 RedPanda 的 `mingw64/include`，运行
+
+```bash
+python scripts/setup_redpanda_autolink.py
+```
+
+即可写入同样的自动链接规则（写入 `%APPDATA%\RedPandaIDE\autolink.json`，修改前自动备份）；若 RedPanda 正在运行，重启后再编译以便重新加载。
+
 **注入的两个前提**：
 
 | 前提 | 说明 |
 | --- | --- |
-| 管理员权限 | 写入 `C:\Program Files\RedPanda-Cpp\mingw64\include` 需要 |
+| 管理员权限 | 写入 RedPanda 安装目录的 `mingw64\include`（本机为 `D:\Program Files\RedPanda-Cpp\mingw64\include`）需要 |
 | 关闭 RedPanda-C++ | `autolink.json` 会被 IDE 独占锁定，运行中无法写入 |
 
 关闭 IDE 并以管理员身份运行安装器即可完成注入。
@@ -150,6 +158,7 @@ cl /std:c++17 /utf-8 /EHsc main.cpp user32.lib gdi32.lib shell32.lib advapi32.li
 - 单文件版是 header-only：**不要**定义 `WINPP_STATIC` / `WINPP_BUILD_SHARED` / `WINPP_USE_SHARED`
 - 与完整库同源；修改头文件后重新生成：`python scripts/gen_single_header.py`
 - `scripts/package.sh` 打包时会把 `WinAPIplus.h` 复制到分发包根目录
+- RedPanda-C++ 中运行 `python scripts/setup_redpanda_autolink.py` 配置自动链接后，编译可省略上面的 `-l...` 系统库参数
 
 ### 便携包（单文件头 + 文档）
 
@@ -314,7 +323,7 @@ include/winpp/
 └── detail/              *.inl 唯一实现源
 src/                     库模式编译单元
 tests/                   单元测试（26 用例 / 98 断言）
-scripts/                 本机构建验证脚本
+scripts/                 本机构建验证脚本、单文件头生成、打包与自动链接配置
 docs/                    API 参考（API.md：逐函数参数 / 返回值 / 作用 / 位置）
 third_party/             测试框架
 ```

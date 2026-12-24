@@ -26,6 +26,7 @@ g++ -std=c++17 -I include docs/examples/01_core_error_result.cpp -o build/01_cor
   - 08 / 10 / 12：`-luser32 -lgdi32`
   - 09：`-luser32 -lshell32 -lgdi32`
   - 11：`-lole32 -loleaut32 -luuid`
+- RedPanda-C++ 中已配置 autolink 自动链接时，编译可省略 `-l...` 系统库参数。
 - **每个 `.cpp` 文件头注释里都写了完整可复制的编译命令**，下面总览表也有库列表。
 - IDE 用户（VS / RedPanda-C++ / Dev-C++）：新建 Windows 控制台项目，加入示例源码，包含目录指向 `include/`，源文件保存为 UTF-8 即可。
 - 运行环境：Windows。部分示例会显示窗口、写注册表或触碰剪贴板，详见各示例说明。
