@@ -1,6 +1,6 @@
 # WinAPI++ API 文档（逐函数参考）
 
-> 版本：v0.1.0（CMake 工程版本）· 覆盖 M0–M7 全部已实现接口 · 对应提交 `453ea7a` · 最后更新：2026-12-06
+> 版本：v0.1.0（CMake 工程版本）· 覆盖 M0–M7 全部已实现接口 · 对应提交 `90cc423` · 最后更新：2026-12-24
 >
 > 本文是**逐函数参考**：每个公开函数都给出参数、返回值、作用与位置。
 > 按主题阅读的综述见根目录 [api_Interface.md](../api_Interface.md)；设计动机见 [Plan0.md](../Plan0.md)。
@@ -8,6 +8,8 @@
 > **注意**：本版已按 Plan0 §7 命名规范全面更新：类型/函数单单词小写、多词大驼峰；成员与参数使用匈牙利式前缀。旧版（`snake_case`）接口的迁移对照见 §0.6。
 
 > **单文件版**：根目录 `WinAPIplus.h` 合并了全部公共头与 `detail/*.inl`，强制 header-only，可直接拷贝到任意目录 `#include "WinAPIplus.h"` 使用（MinGW C++11/17/23、MSVC C++17），API 与 `include/winpp/winpp.hpp` 完全一致。修改库后运行 `python scripts/gen_single_header.py` 重新生成。
+>
+> **示例**：按模块整理的 12 个可编译示例见 [APIExamples.md](APIExamples.md)，源码位于 `docs/examples/`（每个文件是独立控制台程序，编译命令见文件头）；本文 §0.7 是示例索引，各章开头也给出了对应示例链接。
 
 ---
 
@@ -132,15 +134,36 @@ Plan0 §7 统一为「大驼峰 + 匈牙利式」。下表列出主要改名，�
 | `gdi::pen` / `brush` / `font` | `gdi::pen` / `brush` / `font` |
 | `create_pen` / `create_solid_brush` / `create_font` | `MakePen` / `MakeSolidBrush` / `MakeFont` |
 | `object_selector` / `old` | `ObjectSelector` / `GetOld` |
-| `com::com_ptr` / `com_ptr::create` | `com::ComPtr` / `ComPtr::create` |
+| `com::com_ptr` / `com_ptr::create` | `com::ComPtr` / `com::create` |
 | `com::initialize` / `uninitialize` | `com::initialize` / `uninitialize` |
 | `com_ptr::get` / `put` / `reset` / `detach` | `get` / `put` / `reset` / `detach` |
 
-> 已知未完成改名（按当前源码如实记录）：`fs::access` 类型名仍为小写、枚举值 `read_write` 仍为下划线；`ProcessOptions` / `ProcessResult` / `WindowOptions` / `SystemTime` 的字段名仍为下划线；`error::message()`、`result::map`、`TrayIcon::add`、`WideString::c_str` / `str` 仍为小写。
+> 已知保留的旧写法（按当前源码如实记录）：`fs::access` 类型名仍为小写、枚举值 `read_write` 仍为下划线；`ProcessOptions` / `ProcessResult` / `WindowOptions` / `SystemTime` 的字段名仍为下划线；`error::message()`、`result::map`、`TrayIcon::add`、`WideString::c_str` / `str` 仍为小写。
+
+### 0.7 示例索引
+
+完整示例说明、编译方式和逐函数覆盖表见 [APIExamples.md](APIExamples.md)；示例源码在 `docs/examples/`。
+
+| 示例文件 | API 章节 | 演示内容 |
+| --- | --- | --- |
+| [01_core_error_result.cpp](examples/01_core_error_result.cpp) | §2.1–2.6 | `error`、`result<T>`、`result<void>`、`Ok` / `fail`、`map` / `AndThen` / `ValueOr`、`WINPP_TRY` / `WINPP_TRY_VOID` |
+| [02_core_handle_string.cpp](examples/02_core_handle_string.cpp) | §2.7–2.9 | `BasicHandle`、traits 与别名、`ToUtf8` / `ToWide` / `WideString` |
+| [03_compat_shims.cpp](examples/03_compat_shims.cpp) | §1 | `StringView` / `WStringView` / `span`、标准检测与特性宏 |
+| [04_fs_file_path.cpp](examples/04_fs_file_path.cpp) | §3 | `fs::open`、`file` 读写与大小、`join`、`GetFullPath`、`exists`、`remove`、`GetKnownFolder` |
+| [05_sys_process.cpp](examples/05_sys_process.cpp) | §4 | `sys::run` 捕获输出、`process::spawn` / `wait` / `kill` |
+| [06_sys_registry.cpp](examples/06_sys_registry.cpp) | §5.1 | `sys::key` 创建/打开、读写字符串与 DWORD、删除值与子键树 |
+| [07_sys_env_time.cpp](examples/07_sys_env_time.cpp) | §5.2–5.3 | 环境变量读写与展开、本地/UTC 时间、Unix 毫秒时间戳、格式化 |
+| [08_ui_window_controls.cpp](examples/08_ui_window_controls.cpp) | §6.1–6.5 | `window`、`button` / `edit` / `ListBox`、消息处理器、`ShowMessageBox`（`--messagebox`） |
+| [09_ui_dpi_tray_clipboard.cpp](examples/09_ui_dpi_tray_clipboard.cpp) | §6.6–6.8 | DPI 感知与查询、`TrayIcon`、剪贴板读写（写操作需 `--set-clipboard`） |
+| [10_gdi_draw.cpp](examples/10_gdi_draw.cpp) | §7 | `DeviceContext`、`BackBuffer` 双缓冲、`MakePen` / `MakeSolidBrush` / `MakeFont`、`ObjectSelector` |
+| [11_com_comptr.cpp](examples/11_com_comptr.cpp) | §8 | `com::initialize` / `uninitialize` / `create`、`ComPtr` 使用与释放顺序 |
+| [12_ui_message_loop.cpp](examples/12_ui_message_loop.cpp) | §6.3 | 全局消息循环 `MessageLoop()` |
 
 ---
 
 ## 1. 兼容层（`compat/`）
+
+> 示例：[03_compat_shims.cpp](examples/03_compat_shims.cpp)
 
 ### 1.1 标准检测宏（`config.hpp`）
 
@@ -212,6 +235,8 @@ C++17 及以上直接 `using std::string_view` 并 `typedef` 出 `StringView` / 
 ---
 
 ## 2. 核心类型（`core/`）
+
+> 示例：[01_core_error_result.cpp](examples/01_core_error_result.cpp)（error / result / 宏）、[02_core_handle_string.cpp](examples/02_core_handle_string.cpp)（句柄 / traits / 字符串）
 
 ### 2.1 `winpp::error`
 
@@ -353,6 +378,8 @@ C++17 及以上直接 `using std::string_view` 并 `typedef` 出 `StringView` / 
 
 ## 3. 文件系统（`winpp::fs`）
 
+> 示例：[04_fs_file_path.cpp](examples/04_fs_file_path.cpp)
+
 ### 3.1 `fs::access`
 
 打开模式枚举（**类型名与 `read_write` 尚未按规范改名**，以源码为准）。
@@ -403,6 +430,8 @@ RAII 包装的 `HANDLE`，只可移动；所有读写返回 `result<T>`，失败
 
 ## 4. 进程（`winpp::sys`）
 
+> 示例：[05_sys_process.cpp](examples/05_sys_process.cpp)
+
 ### 4.1 `ProcessOptions`
 
 | 字段 | 类型 | 含义 | 位置 |
@@ -450,6 +479,8 @@ RAII 包装的 `HANDLE`，只可移动；所有读写返回 `result<T>`，失败
 ---
 
 ## 5. 系统工具（`winpp::sys`）
+
+> 示例：[06_sys_registry.cpp](examples/06_sys_registry.cpp)（注册表）、[07_sys_env_time.cpp](examples/07_sys_env_time.cpp)（环境变量与时间）
 
 ### 5.1 注册表 `sys::key`
 
@@ -510,6 +541,8 @@ RAII 包装 `HKEY`，析构时 `RegCloseKey`。只可移动。
 ---
 
 ## 6. 界面（`winpp::ui`）
+
+> 示例：[08_ui_window_controls.cpp](examples/08_ui_window_controls.cpp)（窗口/控件/消息框）、[09_ui_dpi_tray_clipboard.cpp](examples/09_ui_dpi_tray_clipboard.cpp)（DPI/托盘/剪贴板）、[12_ui_message_loop.cpp](examples/12_ui_message_loop.cpp)（全局消息循环）
 
 > 界面层的实现全部内联在 `detail/*.inl` 并被对应头文件**无条件包含**，三种分发形态行为一致，不产生导出符号。
 
@@ -637,6 +670,8 @@ RAII 包装 `HKEY`，析构时 `RegCloseKey`。只可移动。
 
 ## 7. GDI 绘制（`winpp::gdi`）
 
+> 示例：[10_gdi_draw.cpp](examples/10_gdi_draw.cpp)
+
 ### 7.1 `winpp::gdi::DeviceContext`
 
 设备上下文包装：区分「借用」与「拥有」——只有拥有者析构时才释放，借来的（如 `BeginPaint` 的 DC）不释放。
@@ -707,6 +742,8 @@ RAII 包装 `HKEY`，析构时 `RegCloseKey`。只可移动。
 ---
 
 ## 8. COM（`winpp::com`）
+
+> 示例：[11_com_comptr.cpp](examples/11_com_comptr.cpp)
 
 ### 8.1 初始化
 

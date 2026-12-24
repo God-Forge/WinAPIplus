@@ -63,3 +63,7 @@ fi
 
 echo "完成：dist/${NAME}.zip"
 ls -lh "${NAME}.zip"
+
+cd ..
+echo "生成便携包"
+VERSION="$VERSION" bash scripts/package_portable.sh

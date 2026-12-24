@@ -151,6 +151,16 @@ cl /std:c++17 /utf-8 /EHsc main.cpp user32.lib gdi32.lib shell32.lib advapi32.li
 - 与完整库同源；修改头文件后重新生成：`python scripts/gen_single_header.py`
 - `scripts/package.sh` 打包时会把 `WinAPIplus.h` 复制到分发包根目录
 
+### 便携包（单文件头 + 文档）
+
+只带单文件头和文档的离线包，不包含源码树、静态库和安装器：
+
+```bash
+bash scripts/package_portable.sh   # -> dist/WinAPI++-1.0.0-portable.zip
+```
+
+便携包内容：`WinAPIplus.h`、`README.md`、`LICENSE`、`docs/API.md`、`docs/APIExamples.md`、`docs/examples/*.cpp`、`api_Interface.md`、`Plan0.md`。包内示例已改为 `#include "WinAPIplus.h"` 并适配 `-I .`，解压后在包根目录即可直接编译；`scripts/package.sh` 打包完整分发版时也会顺带生成便携包。
+
 ### 在自己的项目里使用静态库
 
 | 配置项 | 值 |
