@@ -67,7 +67,7 @@ WINPP_INLINE result<String> key::GetString(StringView name) const {
         return winpp::error(static_cast<unsigned long>(rc), "RegQueryValueExW");
     }
     if (type != REG_SZ && type != REG_EXPAND_SZ) {
-        return winpp::error(0u, "值类型不是字符串");
+        return winpp::MakeError(winpp::WinPPErrorCode::typeMismatch, "key::GetString");
     }
 
     std::wstring buf(static_cast<std::size_t>(GetSize) / sizeof(wchar_t) + 1, L'\0');
@@ -94,7 +94,7 @@ WINPP_INLINE result<unsigned long> key::GetDword(StringView name) const {
     if (rc != ERROR_SUCCESS) {
         return winpp::error(static_cast<unsigned long>(rc), "RegQueryValueExW");
     }
-    if (type != REG_DWORD) return winpp::error(0u, "值类型不是 DWORD");
+    if (type != REG_DWORD) return winpp::MakeError(winpp::WinPPErrorCode::typeMismatch, "key::GetDword");
     return static_cast<unsigned long>(value);
 }
 

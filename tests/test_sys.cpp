@@ -33,6 +33,15 @@ WINPP_TEST_CASE("注册表：写入、读取、删除（受限环境自动跳过
     WINPP_CHECK(static_cast<bool>(gd));
     if (gd) WINPP_CHECK_EQ(gd.value(), 42u);
 
+    // 类型不匹配应返回非空错误（自有 WinPPErrorCode，不是 code=0 的空错误）
+    auto wrongType = winpp::sys::GetString(k.value(), "Count");
+    WINPP_CHECK(!wrongType);
+    if (!wrongType) {
+        WINPP_CHECK(static_cast<bool>(wrongType.error()));
+        WINPP_CHECK(!wrongType.error().message().empty());
+        WINPP_CHECK_EQ(wrongType.error().code, 0u);
+    }
+
     winpp::close(k.value());
 
     auto parent = winpp::sys::key::open(HKEY_CURRENT_USER, "Software\\WinAPPTests", KEY_ALL_ACCESS);
@@ -104,4 +113,17 @@ WINPP_TEST_CASE("剪贴板：写入后读回") {
     auto get = winpp::ui::GetClipboardText();
     WINPP_CHECK(static_cast<bool>(get));
     if (get) WINPP_CHECK_EQ(get.value(), GetText);
+}
+
+WINPP_TEST_CASE("环境变量：空值与不存在可区分") {
+    const char* name = "WINPP_TEST_EMPTY_VAR";
+    WINPP_CHECK(static_cast<bool>(winpp::sys::SetEnv(name, "")));
+    auto v = winpp::sys::GetEnv(name);
+    WINPP_CHECK(static_cast<bool>(v));  // 空字符串是成功结果
+    if (v) WINPP_CHECK(v.value().empty());
+
+    WINPP_CHECK(static_cast<bool>(winpp::sys::UnsetEnv(name)));
+    auto missing = winpp::sys::GetEnv(name);
+    WINPP_CHECK(!missing);
+    if (!missing) WINPP_CHECK_EQ(missing.error().code, 203u);
 }

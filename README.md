@@ -16,7 +16,7 @@
 | CMake 4.5 构建：MinGW 三形态（含 ctest） | 3 / 3 通过 |
 | CMake 4.5 构建：MSVC 三形态（含 ctest） | 3 / 3 通过 |
 | 编译警告 | 0 |
-| 单元测试 | **74 个用例 / 314 个断言全绿** |
+| 单元测试 | **83 个用例 / 358 个断言全绿** |
 
 已实现的能力：
 
@@ -347,7 +347,12 @@ gh auth setup-git        # 让 git 复用 gh 凭据
 ## 已知限制
 
 - `sys::run` 捕获的 stdout/stderr 按**原始字节**返回，不做代码页转换。cmd 内置命令（如 `echo`）输出的是 OEM 代码页，中文环境下直接按 UTF-8 打印会乱码；需要时请自行用 `MultiByteToWideChar(CP_OEMCP, ...)` 转换。
-- `sys::process::spawn` 暂不支持捕获输出（`capture_*` 仅对 `run` 生效）。
+- `sys::process::spawn` 暂不支持捕获输出（`capture_*` 仅对 `run` 生效）；`run` 支持 `timeout_ms` 超时终止，但暂不支持 stdin 输入与取消令牌。
+- 进程捕获时仍使用 `bInheritHandles=TRUE` 继承管道写端，尚未使用 `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` 做句柄白名单；不捕获输出时 `bInheritHandles=FALSE`。
+- `winpp::String` 的堆分配（构造/扩容/append 等）在内存不足时可能抛出 `std::bad_alloc`（与 `std::string` 相同）；业务错误仍通过 `result<T>` 返回。其余接口不做业务异常抛出。
+- 进程 `run` 的超时为粗粒度等待结束；没有超时后的部分输出保证（超时返回错误，已收集的输出包含在内部 `ProcessResult` 但不会返回给调用方）。
+- Windows 服务目前只封装管理侧 API（SCM/Service 生命周期与配置查询），服务程序入口 `StartServiceCtrlDispatcher` / `RegisterServiceCtrlHandler` / `SetServiceStatus` 尚未封装。
+- 旧具体类（`fs::file`、`sys::key`、`sys::process`、`ui::window`、`ui::control` 等）仍作为内部实现保留并公开在头文件中，与统一 Handle 自由函数为双轨；新代码应优先使用 Handle API。
 
 ---
 
@@ -373,7 +378,7 @@ include/winpp/
 ├── sys/                 process
 └── detail/              *.inl 唯一实现源
 src/                     库模式编译单元（含 handle_table.cpp）
-tests/                   单元测试（74 用例 / 314 断言）
+tests/                   单元测试（83 用例 / 358 断言）
 scripts/                 本机构建验证脚本、单文件头生成、打包与自动链接配置
 docs/                    API 参考（API.md：逐函数参数 / 返回值 / 作用 / 位置）
 third_party/             测试框架

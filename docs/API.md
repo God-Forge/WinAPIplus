@@ -1,6 +1,6 @@
 # WinAPI++ API 文档（逐函数参考）
 
-> 版本：v0.2.0（统一 Handle 架构）· 覆盖 M0–M7 已实现接口 · 最后更新：2026-12-24
+> 版本：v1.0.0（统一 Handle 架构 + 服务 API + 自有 String）· 覆盖 M0–M7 已实现接口 · 最后更新：2026-12-24
 >
 > 本文是**逐函数参考**：每个公开函数都给出参数、返回值、作用与位置。
 > 按主题阅读的综述见根目录 [api_Interface.md](../api_Interface.md)；设计动机见 [Plan0.md](../Plan0.md)。
@@ -245,21 +245,26 @@ C++17 及以上直接 `using std::string_view` 并 `typedef` 出 `StringView` / 
 
 | 成员 | 参数 | 返回 | 作用 | 位置 |
 | --- | --- | --- | --- | --- |
-| `unsigned long code` | — | 字段 | Win32 错误码；`0` 表示没有 Win32 来源 | `include/winpp/core/error.hpp:22` |
-| `std::error_code Sys` | — | 字段 | 可选的 `std::error_code` 来源 | `include/winpp/core/error.hpp:23` |
-| `StringView context` | — | 字段 | 出错位置，例如 `"CreateFileW"` | `include/winpp/core/error.hpp:24` |
-| `error()` | — | 空错误 | 默认构造：`code=0`、无 `Sys`，即「无错误」 | `include/winpp/core/error.hpp:26` |
-| `error(unsigned long c, StringView ctx = {})` | `c`：Win32 错误码；`ctx`：出错位置 | — | 从 Win32 错误码构造（隐式，便于 `return winpp::CaptureLastError(...)`） | `include/winpp/core/error.hpp:28` |
-| `error(std::error_code ec, StringView ctx = {})` | `ec`：标准错误码；`ctx`：出错位置 | — | 从 `std::error_code` 构造（`explicit`） | `include/winpp/core/error.hpp:31` |
-| `message()` | — | `winpp::String` | 延迟格式化为 UTF-8 人类可读消息：优先 `code`，其次 `Sys`，都没有返回空串 | `include/winpp/core/error.hpp:35` |
-| `operator bool()` | — | `bool` | 是否有错误（`code != 0` 或 `Sys` 有效），`explicit` | `include/winpp/core/error.hpp:41` |
+| `unsigned long code` | — | 字段 | Win32 错误码；`0` 表示没有 Win32 来源 | `include/winpp/core/error.hpp` |
+| `std::error_code Sys` | — | 字段 | 可选 `std::error_code` 来源（含自有 `WinPPErrorCategory`） | `include/winpp/core/error.hpp` |
+| `String context` | — | 字段 | 出错位置，拥有自己的 UTF-8 内存；可传临时字符串 | `include/winpp/core/error.hpp` |
+| `error()` | — | 空错误 | 默认构造：`code=0`、无 `Sys`，即「无错误」 | `include/winpp/core/error.hpp` |
+| `error(unsigned long c, StringView ctx = {})` | `c`：Win32 错误码；`ctx`：出错位置 | — | 从 Win32 错误码构造（拷贝 context） | `include/winpp/core/error.hpp` |
+| `error(std::error_code ec, StringView ctx = {})` | `ec`：标准/自有错误码；`ctx`：出错位置 | — | 从 `std::error_code` 构造（`explicit`） | `include/winpp/core/error.hpp` |
+| `message()` | — | `winpp::String` | 延迟格式化为 UTF-8 消息：优先 `code`，其次 `Sys`，都没有返回空串；`system_category` 消息按 ACP 转 UTF-8 | `include/winpp/core/error.hpp` |
+| `operator bool()` | — | `bool` | 是否有错误（`code != 0` 或 `Sys` 有效），`explicit`；`MakeError` 产生的错误恒为 true | `include/winpp/core/error.hpp` |
+
+非 Win32 业务错误使用 `enum class WinPPErrorCode`（`noText` / `typeMismatch` / `lastErrorUnavailable` / `shellFailure`），通过 `MakeError(code, ctx)` 构造为 `code=0 + Sys` 的失败错误，不再用 `error(0u)` 产生「失败但布尔值为 false」的空错误。
 
 ### 2.2 错误相关自由函数
 
 | 函数 | 参数 | 返回 | 作用 | 位置 |
 | --- | --- | --- | --- | --- |
-| `FormatWin32Message(unsigned long code)` | `code`：Win32 错误码 | `winpp::String` | 调用 `FormatMessageW` 取系统消息并转 UTF-8，去掉尾部 `\r`/`\n`；查不到时返回 `"未知错误（Win32 错误码 N）"` | 声明 `include/winpp/core/error.hpp:19` · 实现 `include/winpp/detail/error.inl:18` |
-| `CaptureLastError(StringView context = {})` | `context`：出错位置标签 | `winpp::error` | 读取当前线程 `GetLastError()` 并封装成 `error`，`noexcept` | 声明 `include/winpp/core/error.hpp:47` · 实现 `include/winpp/detail/error.inl:40` |
+| `FormatWin32Message(unsigned long code)` | `code`：Win32 错误码 | `winpp::String` | 调用 `FormatMessageW` 取系统消息并转 UTF-8，去掉尾部 `\r`/`\n`；查不到时返回 `"未知错误（Win32 错误码 N）"` | `include/winpp/core/error.hpp` · `detail/error.inl` |
+| `FormatStdError(const std::error_code& ec)` | `ec`：标准/自有错误码 | `winpp::String` | 统一转 UTF-8：自有类别/generic 直出，`system_category` 按 ACP 转 UTF-8 | `include/winpp/core/error.hpp` · `detail/error.inl` |
+| `WinPPErrorCategory()` | — | `const std::error_category&` | 自有错误类别单例，`name()=="winpp"`，消息为 UTF-8 | `include/winpp/core/error.hpp` · `detail/error.inl` |
+| `MakeError(WinPPErrorCode code, StringView context = {})` | `code`：自有错误码；`context`：出错位置 | `winpp::error` | 构造业务错误：`code=0`、`Sys` 为自有类别错误码，`operator bool()==true`；`noexcept` | `include/winpp/core/error.hpp` · `detail/error.inl` |
+| `CaptureLastError(StringView context = {})` | `context`：出错位置标签 | `winpp::error` | 读取当前线程 `GetLastError()`；若为 0 则返回 `lastErrorUnavailable` 业务错误，不再产生空错误；`noexcept` | `include/winpp/core/error.hpp` · `detail/error.inl` |
 | `IsNotFound(const error& e)` | `e`：错误对象 | `bool` | 判定是否为 `ERROR_FILE_NOT_FOUND`（2） | `include/winpp/core/error.hpp:50` |
 | `IsAccessDenied(const error& e)` | `e`：错误对象 | `bool` | 判定是否为 `ERROR_ACCESS_DENIED`（5） | `include/winpp/core/error.hpp:51` |
 | `IsAlreadyExists(const error& e)` | `e`：错误对象 | `bool` | 判定是否为 `ERROR_ALREADY_EXISTS`（183） | `include/winpp/core/error.hpp:52` |
@@ -447,7 +452,7 @@ WINPP_NODISCARD WINPP_API result<handle> open(StringView path, access acc);
 
 ### 4.1 `ProcessOptions`
 
-字段：`command_line`、`working_dir`、`capture_stdout`、`capture_stderr`。
+字段：`command_line`、`working_dir`、`capture_stdout`、`capture_stderr`、`timeout_ms`（0 表示不超时；超时终止子进程并返回 `error(1460, "sys::run timeout")`，即 `ERROR_TIMEOUT`）。
 
 ### 4.2 `ProcessResult`
 
@@ -460,6 +465,10 @@ WINPP_NODISCARD WINPP_API result<ProcessResult> run(const ProcessOptions& opts);
 ```
 
 同步执行并返回退出码/捕获输出（值对象，不属于句柄表）。
+
+- `command_line` 为空直接返回 `error(87, "CreateProcessW")`（`ERROR_INVALID_PARAMETER`）。
+- 仅捕获 stdout 时，stderr 接回父进程的 `STD_ERROR_HANDLE`，不会混入 stdout；仅捕获 stderr 时同理。
+- 管道创建、`SetHandleInformation`、`CreateProcessW` 失败路径均回收已创建的句柄；不使用捕获时 `bInheritHandles=FALSE`，捕获时仅继承所需管道写端（仍未使用 `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` 白名单，见已知限制）。
 
 ### 4.4 `sys::process::spawn`
 
@@ -657,6 +666,9 @@ inline int ShowMessageBox(HWND owner, StringView text, StringView caption,
 
 所有函数按 Handle.kind 分派并核对内部表项类型；无效/错类型返回 `error(6, ...)`。
 
+- **存活探测**：`InternalHandleBase::IsAlive()` 虚拟探测；窗口/控件类在系统销毁 HWND 后（如父窗口销毁导致子控件消失）`winpp::IsValid(handle)` 返回 false，后续 `ui::GetText`/`ui::GetNative` 等返回错误码 6，不会把已销毁 HWND 当有效资源。
+- **回调重入安全**：`on`/`off` 由互斥锁保护；`dispatch` 只在锁内拷贝 `std::function`，解锁后执行，因此回调内再次 `on`/`off` 安全。`window` 的移动构造/赋值不同步迁移互斥锁，应在没有并发回调时移动。
+
 ---
 
 ## 7. GDI 绘制（`winpp::gdi`）
@@ -677,9 +689,11 @@ WINPP_NODISCARD static result<handle> CreateCompatible(HDC src);
 
 ```cpp
 WINPP_NODISCARD static result<handle> BackBuffer::create(HDC target, int width, int height);
+WINPP_NODISCARD static result<handle> BackBuffer::create(const handle& targetDc, int width, int height);
 ```
 
 返回 `HandleKind::back_buffer` 的句柄；`flush` 改用自由函数 `gdi::flush(handle, int x = 0, int y = 0)`。
+Handle 重载会把目标 DC 的 `handle` 保存在 `BackBuffer` 内保活（直到 BackBuffer 释放）；raw `HDC` 重载无法延长调用方 DC 生命周期。`SelectObject`/`BitBlt` 等失败会返回带错误码的 `result`。
 
 ### 7.3 GDI 对象与工厂（`objects.hpp`）
 
@@ -706,6 +720,8 @@ WINPP_NODISCARD static result<handle> BackBuffer::create(HDC target, int width, 
 | `flush(const handle& backBuffer, int x = 0, int y = 0)` | `result<void>` |
 | `GetDc(const handle& h)` | `result<HDC>`（device_context 或 back_buffer） |
 
+所有绘制/状态函数会检查 `FillRect`、`TextOutW`、`DrawTextW`、`SetTextColor`、`SetBkMode`、`SetBkColor`、`Rectangle`、`MoveToEx`、`LineTo`、`Ellipse` 的返回值，失败返回 `CaptureLastError`；无效/已关闭 handle 返回错误码 6。
+
 ### 7.5 `ObjectSelector`
 
 ```cpp
@@ -714,7 +730,7 @@ ObjectSelector(const handle& dc, const handle& obj) noexcept;
 HGDIOBJ GetOld() const noexcept;
 ```
 
-参数均为 Handle（dc 为 `device_context`，obj 为 pen/brush/font）；析构时自动恢复原 GDI 对象。
+参数均为 Handle（dc 为 `device_context`，obj 为 pen/brush/font）；对象内部保存 dc 与 obj 的 `handle` 副本保活，析构时自动恢复原 GDI 对象。`SelectObject` 返回 `HGDI_ERROR`/空时构造失败（`GetOld()==nullptr`），不做错误恢复。不可拷贝。
 
 ---
 

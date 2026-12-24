@@ -104,10 +104,10 @@ inline result<HWND> GetNative(const handle& h) {
     return c->GetNative();
 }
 
-inline result<void> SetText(const handle& h, StringView GetText) {
+inline result<void> SetText(const handle& h, StringView text) {
     std::shared_ptr<control> c = winpp::detail::lockControl(h);
     if (!c) return winpp::error(6u, "ui::SetText");
-    c->SetText(GetText);
+    c->SetText(text);
     return result<void>();
 }
 
@@ -124,11 +124,11 @@ inline result<void> SetEnabled(const handle& h, bool on) {
     return result<void>();
 }
 
-inline result<void> AddItem(const handle& h, StringView GetText) {
+inline result<void> AddItem(const handle& h, StringView text) {
     std::shared_ptr<winpp::detail::InternalListBoxHandle> p =
         winpp::detail::resolveHandle<winpp::detail::InternalListBoxHandle>(h, winpp::HandleKind::list_box);
     if (!p) return winpp::error(6u, "ui::AddItem");
-    p->m_control.AddItem(GetText);
+    p->m_control.AddItem(text);
     return result<void>();
 }
 

@@ -136,3 +136,28 @@ WINPP_TEST_CASE("统一 Handle：Kind 核对拒绝错类型操作") {
     winpp::close(f.value());
     WINPP_CHECK(static_cast<bool>(winpp::fs::remove(path)));
 }
+
+WINPP_TEST_CASE("error：自有错误类别、拥有式 context 与零 LastError") {
+    winpp::error e = winpp::MakeError(winpp::WinPPErrorCode::noText, "ctx");
+    WINPP_CHECK(static_cast<bool>(e));
+    WINPP_CHECK_EQ(e.code, 0u);
+    WINPP_CHECK(static_cast<bool>(e.Sys));
+    WINPP_CHECK(!e.message().empty());
+    WINPP_CHECK_EQ(e.context, "ctx");
+    WINPP_CHECK_EQ(std::string(e.Sys.category().name()), std::string("winpp"));
+
+    // 传入临时 std::string 作为 context：error 内部必须拥有副本
+    winpp::error e2 = winpp::MakeError(winpp::WinPPErrorCode::typeMismatch, std::string("temp context"));
+    WINPP_CHECK_EQ(e2.context, "temp context");
+
+    // GetLastError()==0 也不能产生布尔值为 false 的空错误
+    ::SetLastError(0);
+    winpp::error e3 = winpp::CaptureLastError("zero");
+    WINPP_CHECK(static_cast<bool>(e3));
+    WINPP_CHECK(!e3.message().empty());
+
+    ::SetLastError(5);
+    winpp::error e4 = winpp::CaptureLastError("five");
+    WINPP_CHECK_EQ(e4.code, 5u);
+    WINPP_CHECK(!e4.message().empty());
+}

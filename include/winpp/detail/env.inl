@@ -17,18 +17,25 @@ namespace sys {
 
 WINPP_INLINE result<String> GetEnv(StringView name) {
     const winpp::WideString wname(name);
+    ::SetLastError(ERROR_SUCCESS);
     const DWORD need = ::GetEnvironmentVariableW(wname.c_str(), nullptr, 0);
     if (need == 0) {
         const DWORD err = ::GetLastError();
         if (err == ERROR_ENVVAR_NOT_FOUND) {
             return winpp::error(203u, "GetEnvironmentVariableW");  // ERROR_ENVVAR_NOT_FOUND
         }
+        if (err == ERROR_SUCCESS) return String();  // 变量存在但值为空
         return winpp::error(static_cast<unsigned long>(err), "GetEnvironmentVariableW");
     }
 
     std::wstring buf(static_cast<std::size_t>(need), L'\0');
+    ::SetLastError(ERROR_SUCCESS);
     const DWORD n = ::GetEnvironmentVariableW(wname.c_str(), &buf[0], need);
-    if (n == 0) return winpp::CaptureLastError("GetEnvironmentVariableW");
+    if (n == 0) {
+        const DWORD err = ::GetLastError();
+        if (err == ERROR_SUCCESS) return String();  // 空值
+        return winpp::error(static_cast<unsigned long>(err), "GetEnvironmentVariableW");
+    }
     buf.resize(static_cast<std::size_t>(n));
     return winpp::ToUtf8(winpp::WStringView(buf.data(), buf.size()));
 }

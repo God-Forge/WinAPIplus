@@ -58,7 +58,13 @@ WINPP_INLINE result<void> remove(StringView p) {
 WINPP_INLINE result<String> GetKnownFolder(int csidl) {
     wchar_t buf[MAX_PATH];
     const HRESULT hr = ::SHGetFolderPathW(nullptr, csidl, nullptr, 0, buf);
-    if (FAILED(hr)) return winpp::error(static_cast<unsigned long>(hr), "SHGetFolderPathW");
+    if (FAILED(hr)) {
+        const DWORD code = static_cast<DWORD>(hr);
+        if (HRESULT_FACILITY(code) == FACILITY_WIN32) {
+            return winpp::error(static_cast<unsigned long>(HRESULT_CODE(code)), "SHGetFolderPathW");
+        }
+        return winpp::MakeError(winpp::WinPPErrorCode::shellFailure, "SHGetFolderPathW");
+    }
     return winpp::ToUtf8(winpp::WStringView(buf));
 }
 

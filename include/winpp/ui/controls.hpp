@@ -36,7 +36,7 @@ public:
     bool IsValid() const noexcept;
     HWND GetNative() const noexcept { return m_hWnd; }
 
-    void SetText(StringView GetText);
+    void SetText(StringView text);
     String GetText() const;
     void SetEnabled(bool on);
     void show(int cmd = SW_SHOW);
@@ -50,14 +50,14 @@ protected:
 class button : public control {
 public:
     // 返回统一句柄（HandleKind::button）；parent 为窗口 Handle。
-    WINPP_NODISCARD static result<handle> create(const handle& parent, StringView GetText,
+    WINPP_NODISCARD static result<handle> create(const handle& parent, StringView text,
                                                  int id, int x, int y, int w, int h);
 };
 
 class edit : public control {
 public:
     // 返回统一句柄（HandleKind::edit）；parent 为窗口 Handle。
-    WINPP_NODISCARD static result<handle> create(const handle& parent, StringView GetText,
+    WINPP_NODISCARD static result<handle> create(const handle& parent, StringView text,
                                                  int id, int x, int y, int w, int h);
 };
 
@@ -67,7 +67,7 @@ public:
     WINPP_NODISCARD static result<handle> create(const handle& parent, int id,
                                                  int x, int y, int w, int h);
 
-    void        AddItem(StringView GetText);
+    void        AddItem(StringView text);
     int         GetCount() const;
     String GetItem(int index) const;
     int         GetSelection() const;

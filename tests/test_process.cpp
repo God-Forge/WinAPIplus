@@ -57,3 +57,30 @@ WINPP_TEST_CASE("进程：不存在的命令返回错误") {
     auto r = winpp::sys::run(opts);
     WINPP_CHECK(!r);
 }
+
+WINPP_TEST_CASE("进程：仅捕获 stdout 时 stderr 不混入") {
+    winpp::sys::ProcessOptions opts;
+    opts.command_line = "cmd /c echo onlyout & echo onlyerr 1>&2";
+    opts.capture_stdout = true;
+
+    auto r = winpp::sys::run(opts);
+    WINPP_CHECK(static_cast<bool>(r));
+    if (r) {
+        WINPP_CHECK(r.value().out.find("onlyout") != winpp::String::npos);
+        WINPP_CHECK(r.value().out.find("onlyerr") == winpp::String::npos);
+    }
+}
+
+WINPP_TEST_CASE("进程：空命令行与超时返回错误") {
+    winpp::sys::ProcessOptions empty;
+    auto bad = winpp::sys::run(empty);
+    WINPP_CHECK(!bad);
+    if (!bad) WINPP_CHECK_EQ(bad.error().code, 87u);
+
+    winpp::sys::ProcessOptions slow;
+    slow.command_line = "cmd /c ping -n 20 127.0.0.1 >nul";
+    slow.timeout_ms = 200;
+    auto timed = winpp::sys::run(slow);
+    WINPP_CHECK(!timed);
+    if (!timed) WINPP_CHECK_EQ(timed.error().code, 1460u);
+}

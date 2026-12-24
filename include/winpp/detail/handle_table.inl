@@ -72,18 +72,29 @@ public:
     }
 
     std::shared_ptr<InternalHandleBase> lock(unsigned long long id, HandleKind kind) noexcept {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        Slot* s = find(id);
-        if (s == nullptr || !s->alive || s->kind != kind) {
-            return std::shared_ptr<InternalHandleBase>();
+        std::shared_ptr<InternalHandleBase> obj;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            Slot* s = find(id);
+            if (s == nullptr || !s->alive || s->kind != kind) {
+                return obj;
+            }
+            obj = s->obj;
         }
-        return s->obj;
+        // 在表锁之外做存活探测（IsWindow 等系统调用），避免锁内回调。
+        if (!obj || !obj->IsAlive()) return std::shared_ptr<InternalHandleBase>();
+        return obj;
     }
 
     bool valid(unsigned long long id, HandleKind kind) noexcept {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        Slot* s = find(id);
-        return s != nullptr && s->alive && s->kind == kind && static_cast<bool>(s->obj);
+        std::shared_ptr<InternalHandleBase> obj;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            Slot* s = find(id);
+            if (s == nullptr || !s->alive || s->kind != kind || !s->obj) return false;
+            obj = s->obj;
+        }
+        return obj->IsAlive();
     }
 
 private:

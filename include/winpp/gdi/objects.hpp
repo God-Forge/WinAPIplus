@@ -33,6 +33,7 @@ WINPP_NODISCARD result<handle> MakeFont(StringView face, int height,
 WINPP_NODISCARD result<HGDIOBJ> GetObject(const handle& h);
 
 // 把 GDI 对象选进 DC，析构时自动恢复原对象。参数均为 Handle。
+// 内部保存 DC 与 GDI 对象的 handle 副本，保证 selector 存活期间两者不会被释放。
 class ObjectSelector {
 public:
     ObjectSelector(const handle& dc, const handle& obj) noexcept;
@@ -44,6 +45,8 @@ public:
     HGDIOBJ GetOld() const noexcept { return m_old; }
 
 private:
+    winpp::handle m_dc;    // 保活 DC
+    winpp::handle m_obj;   // 保活被选中的 GDI 对象
     HDC     m_hdc;
     HGDIOBJ m_old;
 };

@@ -115,47 +115,73 @@ inline result<handle> DeviceContext::CreateCompatible(HDC src) {
         winpp::HandleKind::device_context, std::move(d));
 }
 
-inline void DeviceContext::FillRect(const RECT& rc, HBRUSH brush) noexcept {
-    if (m_hDc != nullptr) ::FillRect(m_hDc, &rc, brush);
+inline result<void> DeviceContext::FillRect(const RECT& rc, HBRUSH brush) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::FillRect");
+    if (!::FillRect(m_hDc, &rc, brush)) return winpp::CaptureLastError("FillRect");
+    return result<void>();
 }
 
-inline void DeviceContext::TextOut(int x, int y, StringView GetText) {
-    if (m_hDc == nullptr) return;
-    const winpp::WideString w(GetText);
-    ::TextOutW(m_hDc, x, y, w.c_str(), static_cast<int>(w.str().size()));
+inline result<void> DeviceContext::TextOut(int x, int y, StringView text) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::TextOut");
+    const winpp::WideString w(text);
+    if (!::TextOutW(m_hDc, x, y, w.c_str(), static_cast<int>(w.str().size()))) {
+        return winpp::CaptureLastError("TextOutW");
+    }
+    return result<void>();
 }
 
-inline void DeviceContext::TextRect(const RECT& rc, StringView GetText, unsigned format) {
-    if (m_hDc == nullptr) return;
-    const winpp::WideString w(GetText);
+inline result<void> DeviceContext::TextRect(const RECT& rc, StringView text, unsigned format) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::TextRect");
+    const winpp::WideString w(text);
     RECT r = rc;
-    ::DrawTextW(m_hDc, w.c_str(), static_cast<int>(w.str().size()), &r, format);
+    const int n = ::DrawTextW(m_hDc, w.c_str(), static_cast<int>(w.str().size()), &r, format);
+    if (n == 0 && !text.empty()) return winpp::CaptureLastError("DrawTextW");
+    return result<void>();
 }
 
-inline void DeviceContext::SetTextColor(COLORREF color) noexcept {
-    if (m_hDc != nullptr) ::SetTextColor(m_hDc, color);
+inline result<void> DeviceContext::SetTextColor(COLORREF color) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::SetTextColor");
+    if (::SetTextColor(m_hDc, color) == CLR_INVALID) {
+        return winpp::CaptureLastError("SetTextColor");
+    }
+    return result<void>();
 }
 
-inline void DeviceContext::SetBkMode(int mode) noexcept {
-    if (m_hDc != nullptr) ::SetBkMode(m_hDc, mode);
+inline result<void> DeviceContext::SetBkMode(int mode) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::SetBkMode");
+    if (::SetBkMode(m_hDc, mode) == 0) return winpp::CaptureLastError("SetBkMode");
+    return result<void>();
 }
 
-inline void DeviceContext::SetBkColor(COLORREF color) noexcept {
-    if (m_hDc != nullptr) ::SetBkColor(m_hDc, color);
+inline result<void> DeviceContext::SetBkColor(COLORREF color) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::SetBkColor");
+    if (::SetBkColor(m_hDc, color) == CLR_INVALID) {
+        return winpp::CaptureLastError("SetBkColor");
+    }
+    return result<void>();
 }
 
-inline void DeviceContext::DrawRectangle(const RECT& rc) noexcept {
-    if (m_hDc != nullptr) ::Rectangle(m_hDc, rc.left, rc.top, rc.right, rc.bottom);
+inline result<void> DeviceContext::DrawRectangle(const RECT& rc) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::DrawRectangle");
+    if (!::Rectangle(m_hDc, rc.left, rc.top, rc.right, rc.bottom)) {
+        return winpp::CaptureLastError("Rectangle");
+    }
+    return result<void>();
 }
 
-inline void DeviceContext::DrawLine(int x1, int y1, int x2, int y2) noexcept {
-    if (m_hDc == nullptr) return;
-    ::MoveToEx(m_hDc, x1, y1, nullptr);
-    ::LineTo(m_hDc, x2, y2);
+inline result<void> DeviceContext::DrawLine(int x1, int y1, int x2, int y2) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::DrawLine");
+    if (!::MoveToEx(m_hDc, x1, y1, nullptr)) return winpp::CaptureLastError("MoveToEx");
+    if (!::LineTo(m_hDc, x2, y2)) return winpp::CaptureLastError("LineTo");
+    return result<void>();
 }
 
-inline void DeviceContext::DrawEllipse(const RECT& rc) noexcept {
-    if (m_hDc != nullptr) ::Ellipse(m_hDc, rc.left, rc.top, rc.right, rc.bottom);
+inline result<void> DeviceContext::DrawEllipse(const RECT& rc) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::DrawEllipse");
+    if (!::Ellipse(m_hDc, rc.left, rc.top, rc.right, rc.bottom)) {
+        return winpp::CaptureLastError("Ellipse");
+    }
+    return result<void>();
 }
 
 // ---------------------------------------------------------------
@@ -163,11 +189,12 @@ inline void DeviceContext::DrawEllipse(const RECT& rc) noexcept {
 // ---------------------------------------------------------------
 inline BackBuffer::BackBuffer() noexcept
     : m_hMemDc(nullptr), m_hBitmap(nullptr), m_hOldBitmap(nullptr),
-      m_hTarget(nullptr), m_nWidth(0), m_nHeight(0) {}
+      m_hTarget(nullptr), m_nWidth(0), m_nHeight(0), m_targetDc() {}
 
 inline BackBuffer::BackBuffer(BackBuffer&& other) noexcept
     : m_hMemDc(other.m_hMemDc), m_hBitmap(other.m_hBitmap), m_hOldBitmap(other.m_hOldBitmap),
-      m_hTarget(other.m_hTarget), m_nWidth(other.m_nWidth), m_nHeight(other.m_nHeight) {
+      m_hTarget(other.m_hTarget), m_nWidth(other.m_nWidth), m_nHeight(other.m_nHeight),
+      m_targetDc(std::move(other.m_targetDc)) {
     other.m_hMemDc = nullptr;
     other.m_hBitmap = nullptr;
     other.m_hOldBitmap = nullptr;
@@ -185,6 +212,7 @@ inline BackBuffer& BackBuffer::operator=(BackBuffer&& other) noexcept {
         m_hTarget = other.m_hTarget;
         m_nWidth = other.m_nWidth;
         m_nHeight = other.m_nHeight;
+        m_targetDc = std::move(other.m_targetDc);
         other.m_hMemDc = nullptr;
         other.m_hBitmap = nullptr;
         other.m_hOldBitmap = nullptr;
@@ -211,6 +239,7 @@ inline void BackBuffer::destroy() noexcept {
     m_hTarget = nullptr;
     m_nWidth = 0;
     m_nHeight = 0;
+    m_targetDc = winpp::handle();
 }
 
 inline result<handle> BackBuffer::create(HDC target, int width, int height) {
@@ -227,12 +256,19 @@ inline result<handle> BackBuffer::create(HDC target, int width, int height) {
         return winpp::CaptureLastError("CreateCompatibleBitmap");
     }
 
-    const HGDIOBJ GetOld = ::SelectObject(mem, bmp);
+    const HGDIOBJ oldObj = ::SelectObject(mem, bmp);
+    if (oldObj == nullptr || oldObj == HGDI_ERROR) {
+        const DWORD err = ::GetLastError();
+        ::DeleteObject(bmp);
+        ::DeleteDC(mem);
+        if (err != 0) return winpp::error(static_cast<unsigned long>(err), "SelectObject");
+        return winpp::CaptureLastError("SelectObject");
+    }
 
     BackBuffer bb;
     bb.m_hMemDc = mem;
     bb.m_hBitmap = bmp;
-    bb.m_hOldBitmap = GetOld;
+    bb.m_hOldBitmap = oldObj;
     bb.m_hTarget = target;
     bb.m_nWidth = width;
     bb.m_nHeight = height;
@@ -240,9 +276,32 @@ inline result<handle> BackBuffer::create(HDC target, int width, int height) {
         winpp::HandleKind::back_buffer, std::move(bb));
 }
 
-inline void BackBuffer::flush(int x, int y) noexcept {
-    if (m_hMemDc == nullptr || m_hTarget == nullptr) return;
-    ::BitBlt(m_hTarget, x, y, m_nWidth, m_nHeight, m_hMemDc, 0, 0, SRCCOPY);
+inline result<handle> BackBuffer::create(const handle& targetDc, int width, int height) {
+    std::shared_ptr<winpp::detail::InternalDcHandle> pDc =
+        winpp::detail::resolveHandle<winpp::detail::InternalDcHandle>(
+            targetDc, winpp::HandleKind::device_context);
+    if (!pDc) return winpp::error(6u, "BackBuffer::create");
+    const HDC hdc = pDc->m_ctx.GetNative();
+    if (hdc == nullptr) return winpp::error(6u, "BackBuffer::create");
+
+    auto bh = create(hdc, width, height);
+    if (!bh) return bh;
+
+    std::shared_ptr<winpp::detail::InternalBackBufferHandle> pBb =
+        winpp::detail::resolveHandle<winpp::detail::InternalBackBufferHandle>(
+            bh.value(), winpp::HandleKind::back_buffer);
+    if (pBb) pBb->m_bb.m_targetDc = targetDc;  // 保活目标 DC
+    return bh;
+}
+
+inline result<void> BackBuffer::flush(int x, int y) {
+    if (m_hMemDc == nullptr || m_hTarget == nullptr) {
+        return winpp::error(6u, "BackBuffer::flush");
+    }
+    if (!::BitBlt(m_hTarget, x, y, m_nWidth, m_nHeight, m_hMemDc, 0, 0, SRCCOPY)) {
+        return winpp::CaptureLastError("BitBlt");
+    }
+    return result<void>();
 }
 
 // ---------------------------------------------------------------
@@ -312,7 +371,7 @@ inline result<HDC> GetDc(const handle& h) {
 }
 
 // ---------------------------------------------------------------
-// Handle 绘制操作
+// Handle 绘制操作：把 Win32 返回值检查结果原样返回
 // ---------------------------------------------------------------
 #define WINPP_GDI_DC_GUARD(name) \
     std::shared_ptr<winpp::detail::InternalDcHandle> pDc = \
@@ -324,74 +383,68 @@ inline result<void> FillRect(const handle& dc, const RECT& rc, const handle& bru
     std::shared_ptr<winpp::detail::InternalBrushHandle> pBrush =
         winpp::detail::resolveHandle<winpp::detail::InternalBrushHandle>(brush, winpp::HandleKind::brush);
     if (!pBrush) return winpp::error(6u, "gdi::FillRect");
-    pDc->m_ctx.FillRect(rc, pBrush->m_brush.get());
-    return result<void>();
+    return pDc->m_ctx.FillRect(rc, pBrush->m_brush.get());
 }
 
-inline result<void> TextOut(const handle& dc, int x, int y, StringView GetText) {
+inline result<void> TextOut(const handle& dc, int x, int y, StringView text) {
     WINPP_GDI_DC_GUARD("gdi::TextOut");
-    pDc->m_ctx.TextOut(x, y, GetText);
-    return result<void>();
+    return pDc->m_ctx.TextOut(x, y, text);
 }
 
-inline result<void> TextRect(const handle& dc, const RECT& rc, StringView GetText, unsigned format) {
+inline result<void> TextRect(const handle& dc, const RECT& rc, StringView text, unsigned format) {
     WINPP_GDI_DC_GUARD("gdi::TextRect");
-    pDc->m_ctx.TextRect(rc, GetText, format);
-    return result<void>();
+    return pDc->m_ctx.TextRect(rc, text, format);
 }
 
 inline result<void> SetTextColor(const handle& dc, COLORREF color) {
     WINPP_GDI_DC_GUARD("gdi::SetTextColor");
-    pDc->m_ctx.SetTextColor(color);
-    return result<void>();
+    return pDc->m_ctx.SetTextColor(color);
 }
 
 inline result<void> SetBkMode(const handle& dc, int mode) {
     WINPP_GDI_DC_GUARD("gdi::SetBkMode");
-    pDc->m_ctx.SetBkMode(mode);
-    return result<void>();
+    return pDc->m_ctx.SetBkMode(mode);
 }
 
 inline result<void> SetBkColor(const handle& dc, COLORREF color) {
     WINPP_GDI_DC_GUARD("gdi::SetBkColor");
-    pDc->m_ctx.SetBkColor(color);
-    return result<void>();
+    return pDc->m_ctx.SetBkColor(color);
 }
 
 inline result<void> DrawRectangle(const handle& dc, const RECT& rc) {
     WINPP_GDI_DC_GUARD("gdi::DrawRectangle");
-    pDc->m_ctx.DrawRectangle(rc);
-    return result<void>();
+    return pDc->m_ctx.DrawRectangle(rc);
 }
 
 inline result<void> DrawLine(const handle& dc, int x1, int y1, int x2, int y2) {
     WINPP_GDI_DC_GUARD("gdi::DrawLine");
-    pDc->m_ctx.DrawLine(x1, y1, x2, y2);
-    return result<void>();
+    return pDc->m_ctx.DrawLine(x1, y1, x2, y2);
 }
 
 inline result<void> DrawEllipse(const handle& dc, const RECT& rc) {
     WINPP_GDI_DC_GUARD("gdi::DrawEllipse");
-    pDc->m_ctx.DrawEllipse(rc);
-    return result<void>();
+    return pDc->m_ctx.DrawEllipse(rc);
 }
 
 inline result<void> flush(const handle& backBuffer, int x, int y) {
     std::shared_ptr<winpp::detail::InternalBackBufferHandle> p =
         winpp::detail::resolveHandle<winpp::detail::InternalBackBufferHandle>(backBuffer, winpp::HandleKind::back_buffer);
     if (!p) return winpp::error(6u, "gdi::flush");
-    p->m_bb.flush(x, y);
-    return result<void>();
+    return p->m_bb.flush(x, y);
 }
 
 // ---------------------------------------------------------------
-// ObjectSelector（Handle 版）
+// ObjectSelector（Handle 版）：保存 dc/obj handle 保活
 // ---------------------------------------------------------------
 inline ObjectSelector::ObjectSelector(const handle& dc, const handle& obj) noexcept
-    : m_hdc(nullptr), m_old(nullptr) {
+    : m_dc(dc), m_obj(obj), m_hdc(nullptr), m_old(nullptr) {
     std::shared_ptr<winpp::detail::InternalDcHandle> pDc =
         winpp::detail::resolveHandle<winpp::detail::InternalDcHandle>(dc, winpp::HandleKind::device_context);
-    if (!pDc) return;
+    if (!pDc) {
+        m_dc = winpp::handle();
+        m_obj = winpp::handle();
+        return;
+    }
 
     HGDIOBJ raw = nullptr;
     if (obj.kind == winpp::HandleKind::pen) {
@@ -407,13 +460,31 @@ inline ObjectSelector::ObjectSelector(const handle& dc, const handle& obj) noexc
             winpp::detail::resolveHandle<winpp::detail::InternalFontHandle>(obj, winpp::HandleKind::font);
         if (p) raw = reinterpret_cast<HGDIOBJ>(p->m_font.get());
     }
-    if (raw == nullptr) return;
+    if (raw == nullptr) {
+        m_dc = winpp::handle();
+        m_obj = winpp::handle();
+        return;
+    }
 
     m_hdc = pDc->m_ctx.GetNative();
-    if (m_hdc != nullptr) m_old = ::SelectObject(m_hdc, raw);
+    if (m_hdc == nullptr) {
+        m_dc = winpp::handle();
+        m_obj = winpp::handle();
+        return;
+    }
+
+    const HGDIOBJ old = ::SelectObject(m_hdc, raw);
+    if (old == nullptr || old == HGDI_ERROR) {
+        m_hdc = nullptr;
+        m_dc = winpp::handle();
+        m_obj = winpp::handle();
+        return;
+    }
+    m_old = old;
 }
 
 inline ObjectSelector::~ObjectSelector() {
+    // m_dc / m_obj 的 handle 成员在析构函数体之后才释放，此时 DC 与对象仍存活。
     if (m_hdc != nullptr && m_old != nullptr) ::SelectObject(m_hdc, m_old);
 }
 

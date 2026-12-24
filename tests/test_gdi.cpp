@@ -141,3 +141,74 @@ WINPP_TEST_CASE("GDI：borrow 不释放外部 DC") {
     WINPP_CHECK(winpp::IsValid(screen.value()));
     WINPP_CHECK(::GetDeviceCaps(raw, LOGPIXELSX) > 0);
 }
+
+WINPP_TEST_CASE("GDI：ObjectSelector 持有 Handle 保活") {
+    auto screen = winpp::gdi::DeviceContext::FromWindow(nullptr);
+    if (!screen) {
+        WINPP_CHECK(true);
+        return;
+    }
+    auto pen = winpp::gdi::MakePen(RGB(0, 0, 255), 1);
+    if (!pen) {
+        WINPP_CHECK(true);
+        return;
+    }
+    {
+        winpp::gdi::ObjectSelector sel(screen.value(), pen.value());
+        WINPP_CHECK(sel.GetOld() != nullptr);
+        // 关闭外部 Handle 后，selector 内的副本仍保活 DC 与 GDI 对象
+        winpp::close(screen.value());
+        winpp::close(pen.value());
+        WINPP_CHECK(!winpp::IsValid(screen.value()));
+    }
+    WINPP_CHECK(true);
+}
+
+WINPP_TEST_CASE("GDI：BackBuffer(Handle) 保活目标 DC") {
+    auto screen = winpp::gdi::DeviceContext::FromWindow(nullptr);
+    if (!screen) {
+        WINPP_CHECK(true);
+        return;
+    }
+    auto sdc = winpp::gdi::GetDc(screen.value());
+    if (!sdc) {
+        WINPP_CHECK(true);
+        return;
+    }
+    auto mem = winpp::gdi::DeviceContext::CreateCompatible(sdc.value());
+    if (!mem) {
+        WINPP_CHECK(true);
+        return;
+    }
+
+    auto bb = winpp::gdi::BackBuffer::create(mem.value(), 64, 32);
+    WINPP_CHECK(static_cast<bool>(bb));
+    if (bb) {
+        winpp::close(mem.value());
+        WINPP_CHECK(!winpp::IsValid(mem.value()));
+        auto fl = winpp::gdi::flush(bb.value(), 0, 0);
+        WINPP_CHECK(static_cast<bool>(fl));
+    }
+}
+
+WINPP_TEST_CASE("GDI：已关闭 Handle 操作返回错误") {
+    auto screen = winpp::gdi::DeviceContext::FromWindow(nullptr);
+    if (!screen) {
+        WINPP_CHECK(true);
+        return;
+    }
+    auto sdc = winpp::gdi::GetDc(screen.value());
+    if (!sdc) {
+        WINPP_CHECK(true);
+        return;
+    }
+    auto mem = winpp::gdi::DeviceContext::CreateCompatible(sdc.value());
+    if (!mem) {
+        WINPP_CHECK(true);
+        return;
+    }
+    winpp::close(mem.value());
+    auto r = winpp::gdi::TextOut(mem.value(), 0, 0, "x");
+    WINPP_CHECK(!r);
+    if (!r) WINPP_CHECK_EQ(r.error().code, 6u);
+}

@@ -9,6 +9,7 @@ namespace detail {
 struct InternalWindowHandle : InternalHandleBase {
     winpp::ui::window m_window;
     explicit InternalWindowHandle(winpp::ui::window&& w) : m_window(std::move(w)) {}
+    bool IsAlive() const noexcept override { return m_window.IsValid(); }
 };
 }  // namespace detail
 
@@ -59,28 +60,30 @@ inline bool window::IsValid() const noexcept {
 }
 
 inline void window::show(int cmd) noexcept {
-    if (m_hWnd != nullptr) ::ShowWindow(m_hWnd, cmd);
+    if (m_hWnd != nullptr && ::IsWindow(m_hWnd)) ::ShowWindow(m_hWnd, cmd);
 }
 
 inline void window::hide() noexcept {
-    if (m_hWnd != nullptr) ::ShowWindow(m_hWnd, SW_HIDE);
+    if (m_hWnd != nullptr && ::IsWindow(m_hWnd)) ::ShowWindow(m_hWnd, SW_HIDE);
 }
 
 inline void window::close() noexcept {
-    if (m_hWnd != nullptr) ::PostMessageW(m_hWnd, WM_CLOSE, 0, 0);
+    if (m_hWnd != nullptr && ::IsWindow(m_hWnd)) ::PostMessageW(m_hWnd, WM_CLOSE, 0, 0);
 }
 
 inline void window::SetTitle(StringView title) {
-    if (m_hWnd == nullptr) return;
+    if (m_hWnd == nullptr || !::IsWindow(m_hWnd)) return;
     const winpp::WideString w(title);
     ::SetWindowTextW(m_hWnd, w.c_str());
 }
 
 inline void window::on(UINT msg, handler h) {
+    std::lock_guard<std::mutex> lock(m_mtx);
     m_mapHandlers[msg] = std::move(h);
 }
 
 inline void window::off(UINT msg) {
+    std::lock_guard<std::mutex> lock(m_mtx);
     m_mapHandlers.erase(msg);
 }
 
@@ -109,10 +112,16 @@ inline LRESULT CALLBACK window::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 }
 
 inline LRESULT window::dispatch(UINT msg, WPARAM wp, LPARAM lp) {
-    std::unordered_map<UINT, handler>::iterator it = m_mapHandlers.find(msg);
-    if (it != m_mapHandlers.end() && it->second) {
+    // 在锁内只拷贝任务函数，释放锁后再执行；处理器内部 on/off 不会破坏正在执行的函数对象。
+    handler cb;
+    {
+        std::lock_guard<std::mutex> lock(m_mtx);
+        std::unordered_map<UINT, handler>::iterator it = m_mapHandlers.find(msg);
+        if (it != m_mapHandlers.end()) cb = it->second;
+    }
+    if (cb) {
         winpp::handle self = winpp::detail::cloneHandle(m_selfHandleID, winpp::HandleKind::window);
-        return it->second(std::move(self), msg, wp, lp);
+        return cb(std::move(self), msg, wp, lp);
     }
     if (msg == WM_DESTROY) {
         ::PostQuitMessage(0);

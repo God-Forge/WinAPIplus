@@ -26,6 +26,7 @@ struct ProcessOptions {
     StringView working_dir;      // 空表示继承当前目录
     bool        capture_stdout = false;
     bool        capture_stderr = false;
+    unsigned long timeout_ms = 0;  // 0 = 不超时；超时后终止子进程并返回 1460 (ERROR_TIMEOUT)
 };
 
 struct ProcessResult {

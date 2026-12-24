@@ -22,6 +22,7 @@
 #include <windows.h>
 
 #include <functional>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -77,6 +78,7 @@ private:
     HWND m_hWnd;
     unsigned long long m_selfHandleID;
     std::unordered_map<UINT, handler> m_mapHandlers;
+    mutable std::mutex m_mtx;   // 保护 m_mapHandlers（回调执行期间不持锁）
 };
 
 // 全局消息循环（不需要绑定某个窗口时使用）

@@ -611,6 +611,17 @@ C++20 及以上还可以写成 `run({.command_line = "git status", .capture_stdo
 - **种类**：`HandleKind` 覆盖 file、process、thread、registry、window、button、edit、list_box、tray_icon、device_context、pen、brush、font、back_buffer，`service` / `service_manager`（Windows 服务 API），并预留 event、mutex、semaphore、module。
 - **保留**：原具体类（`fs::file`、`ui::window` 等）作为内部实现留在头文件中；`BasicHandle<Traits>` 保留为底层 Win32 句柄轻量 RAII；COM 的 `ComPtr<T>` 保持原样（带类型引用计数智能指针，不进入句柄表）。
 
+### 6.8 评审修复记录（2026-12-24）
+
+- 所有公共头补全独立包含依赖；库模式 static/shared 与 header-only 同源编译通过。
+- 错误模型：新增 `WinPPErrorCode` + `WinPPErrorCategory` + `MakeError`，移除 `error(0u)` 假失败；`error.context` 改为 `winpp::String` 拥有内存；`CaptureLastError` 在 LastError=0 时返回 `lastErrorUnavailable`；`system_category` 消息按 ACP 转 UTF-8。
+- GDI：`ObjectSelector` 持有 DC/对象 Handle 保活并检查 `SelectObject`；`BackBuffer` 增加 Handle 目标重载保活目标 DC；绘制函数检查 Win32 返回值；已关闭 Handle 返回错误码 6。
+- 句柄表：`InternalHandleBase` 增加虚拟 `IsAlive()`；窗口/控件被系统销毁后 `IsValid` 返回 false，相关操作拒绝。
+- 窗口回调：`on/off` 互斥保护，`dispatch` 锁内复制函数、锁外调用，支持回调内重入 `on/off`。
+- 进程：修复仅捕获 stdout 时 stderr 混入；补全管道/`SetHandleInformation` 失败回收；空命令行返回 87；新增 `timeout_ms`（1460）超时终止；无捕获时 `bInheritHandles=FALSE`。
+- 环境变量：`GetEnv` 用 `SetLastError(ERROR_SUCCESS)` 区分空值与不存在；`GetKnownFolder` 区分 `HRESULT_FROM_WIN32` 与无 Win32 码的 HRESULT。
+- 版本：CMake `project(VERSION 1.0.0)` 与 README/打包脚本统一。
+
 ## 7. 命名与风格约定
 
 **命名风格：大驼峰 + 匈牙利式**（对齐 Win32 / MFC 传统习惯）。
@@ -746,7 +757,7 @@ WinAPI++/
 
 ```cmake
 cmake_minimum_required(VERSION 3.24)
-project(WinAPI++ VERSION 0.1.0 LANGUAGES CXX)
+project(WinAPI++ VERSION 1.0.0 LANGUAGES CXX)
 
 set(WINPP_LIBRARY_TYPE "static" CACHE STRING "分发形态：header-only | static | shared")
 set_property(CACHE WINPP_LIBRARY_TYPE PROPERTY STRINGS header-only static shared)

@@ -3,7 +3,7 @@
 # 三形态：header-only / static / shared
 # 双工具链：MSVC（仅 C++17）/ MinGW-w64（C++11/17/23）
 cmake_minimum_required(VERSION 3.24)
-project(WinAPI++ VERSION 0.1.0 LANGUAGES CXX)
+project(WinAPI++ VERSION 1.0.0 LANGUAGES CXX)
 
 # ---------------------------------------------------------------
 # 选项

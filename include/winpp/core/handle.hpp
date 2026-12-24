@@ -45,8 +45,12 @@ enum class HandleKind : unsigned int {
 
 namespace detail {
 
-// 所有 InternalXXHandle 的公共基类（仅作类型擦除标记）。
-struct InternalHandleBase {};
+// 所有 InternalXXHandle 的公共基类：类型擦除标记 + 可选存活探测。
+// IsAlive() 默认 true；窗口/控件等句柄可覆盖，在系统对象被外部销毁后返回 false。
+struct InternalHandleBase {
+    virtual ~InternalHandleBase() {}
+    virtual bool IsAlive() const noexcept { return true; }
+};
 
 // 内部句柄表的导出入口（实现见 detail/handle_table.inl）。
 WINPP_API void retainHandle(unsigned long long id) noexcept;

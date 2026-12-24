@@ -174,3 +174,65 @@ WINPP_TEST_CASE("DPI：窗口 DPI 可读取") {
     WINPP_CHECK(static_cast<bool>(dpi));
     if (dpi) WINPP_CHECK(dpi.value() >= 96u);
 }
+
+WINPP_TEST_CASE("窗口/控件：系统销毁后 Handle 失效") {
+    auto w = winpp::ui::window::create(make_opts());
+    if (!w) {
+        WINPP_CHECK(false);
+        return;
+    }
+    auto btn = winpp::ui::button::create(w.value(), "按钮", 2001, 10, 10, 80, 24);
+    WINPP_CHECK(static_cast<bool>(btn));
+    if (!btn) return;
+
+    auto hwnd = winpp::ui::GetNative(w.value());
+    WINPP_CHECK(static_cast<bool>(hwnd));
+    if (hwnd) ::DestroyWindow(hwnd.value());
+    pump_messages();
+
+    WINPP_CHECK(!winpp::IsValid(w.value()));
+    WINPP_CHECK(!winpp::IsValid(btn.value()));
+
+    auto txt = winpp::ui::GetText(btn.value());
+    WINPP_CHECK(!txt);
+    if (!txt) WINPP_CHECK_EQ(txt.error().code, 6u);
+
+    auto native = winpp::ui::GetNative(w.value());
+    WINPP_CHECK(!native);
+}
+
+WINPP_TEST_CASE("窗口：回调内 on/off 重入安全") {
+    auto w = winpp::ui::window::create(make_opts());
+    if (!w) {
+        WINPP_CHECK(false);
+        return;
+    }
+    auto hwnd = winpp::ui::GetNative(w.value());
+    if (!hwnd) {
+        WINPP_CHECK(false);
+        return;
+    }
+
+    int first = 0;
+    int second = 0;
+    auto r = winpp::ui::on(w.value(), WM_APP, [&](winpp::handle self, UINT, WPARAM, LPARAM) -> LRESULT {
+        ++first;
+        (void)winpp::ui::off(self, WM_APP);
+        (void)winpp::ui::on(self, WM_APP, [&](winpp::handle, UINT, WPARAM, LPARAM) -> LRESULT {
+            ++second;
+            return 0;
+        });
+        return 0;
+    });
+    WINPP_CHECK(static_cast<bool>(r));
+
+    ::PostMessageW(hwnd.value(), WM_APP, 0, 0);
+    pump_messages();
+    WINPP_CHECK_EQ(first, 1);
+    WINPP_CHECK_EQ(second, 0);
+
+    ::PostMessageW(hwnd.value(), WM_APP, 0, 0);
+    pump_messages();
+    WINPP_CHECK_EQ(first, 1);
+    WINPP_CHECK_EQ(second, 1);
+}

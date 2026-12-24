@@ -1,6 +1,6 @@
 # WinAPI++ API 参考
 
-> 版本：v0.8 · 对应设计文档：Plan0 v1.1 · 最后更新：2026-12-24（统一 Handle 架构 + 服务 API + 自有 String）
+> 版本：v1.0.0 · 对应设计文档：Plan0 v1.1 · 最后更新：2026-12-24（统一 Handle 架构 + 服务 API + 自有 String + 评审修复）
 >
 > 本文档只描述**已实现并通过测试**的接口。规划中的接口见 Plan0 §11 里程碑。
 >
@@ -601,6 +601,7 @@ cmake -S . -B build -DWINPP_LIBRARY_TYPE=static    # header-only | static | shar
 
 | 版本 | 日期 | 变更 |
 | --- | --- | --- |
+| v1.0.0 | 2026-12-24 | 评审修复：错误类别、GDI 保活与返回值检查、控件存活探测、回调重入、进程 stderr/超时、版本统一 |
 | v0.8 | 2026-12-24 | 新增高性能 UTF-8 `winpp::String`，库内文本返回统一迁移到 `String` |
 | v0.7 | 2026-12-24 | 新增 Windows 服务 API：SCM/Service 句柄、创建/删除/启停/控制/状态/配置查询/修改 |
 | v0.6 | 2026-12-24 | 统一 Handle 机制：句柄表 / RAII / 复用池 / 类型核对，工厂返回 result<handle>，操作改为命名空间自由函数 |

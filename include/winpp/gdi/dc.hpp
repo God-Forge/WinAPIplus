@@ -50,15 +50,16 @@ public:
     void release() noexcept;
 
     // ---- 内部绘制成员（对外统一走 gdi 自由函数）----
-    void FillRect(const RECT& rc, HBRUSH brush) noexcept;
-    void TextOut(int x, int y, StringView GetText);
-    void TextRect(const RECT& rc, StringView GetText, unsigned format = DT_LEFT);
-    void SetTextColor(COLORREF color) noexcept;
-    void SetBkMode(int mode) noexcept;
-    void SetBkColor(COLORREF color) noexcept;
-    void DrawRectangle(const RECT& rc) noexcept;
-    void DrawLine(int x1, int y1, int x2, int y2) noexcept;
-    void DrawEllipse(const RECT& rc) noexcept;
+    // 返回 Win32 调用是否成功；失败时返回带 GetLastError() 的错误。
+    result<void> FillRect(const RECT& rc, HBRUSH brush);
+    result<void> TextOut(int x, int y, StringView text);
+    result<void> TextRect(const RECT& rc, StringView text, unsigned format = DT_LEFT);
+    result<void> SetTextColor(COLORREF color);
+    result<void> SetBkMode(int mode);
+    result<void> SetBkColor(COLORREF color);
+    result<void> DrawRectangle(const RECT& rc);
+    result<void> DrawLine(int x1, int y1, int x2, int y2);
+    result<void> DrawEllipse(const RECT& rc);
 
 private:
     HDC  m_hDc;
@@ -77,12 +78,15 @@ public:
     ~BackBuffer();
 
     // 返回统一句柄（HandleKind::back_buffer）。
+    // raw HDC 版不延长目标 DC 生命周期；Handle 版会把目标 DC 的 handle 保存在
+    // BackBuffer 内部，直到 BackBuffer 释放才释放该引用。
     WINPP_NODISCARD static result<handle> create(HDC target, int width, int height);
+    WINPP_NODISCARD static result<handle> create(const handle& targetDc, int width, int height);
 
     bool IsValid() const noexcept { return m_hMemDc != nullptr; }
     HDC  GetNative() const noexcept { return m_hMemDc; }
 
-    void flush(int x = 0, int y = 0) noexcept;
+    WINPP_NODISCARD result<void> flush(int x = 0, int y = 0);
 
 private:
     void destroy() noexcept;
@@ -93,12 +97,13 @@ private:
     HDC     m_hTarget;
     int     m_nWidth;
     int     m_nHeight;
+    winpp::handle m_targetDc;   // 可选：延长目标 DC 生命周期（Handle 重载）
 };
 
 // ---- GDI 句柄操作（第一参数为 HandleKind::device_context 的 handle）----
 WINPP_NODISCARD result<void> FillRect(const handle& dc, const RECT& rc, const handle& brush);
-WINPP_NODISCARD result<void> TextOut(const handle& dc, int x, int y, StringView GetText);
-WINPP_NODISCARD result<void> TextRect(const handle& dc, const RECT& rc, StringView GetText,
+WINPP_NODISCARD result<void> TextOut(const handle& dc, int x, int y, StringView text);
+WINPP_NODISCARD result<void> TextRect(const handle& dc, const RECT& rc, StringView text,
                                       unsigned format = DT_LEFT);
 WINPP_NODISCARD result<void> SetTextColor(const handle& dc, COLORREF color);
 WINPP_NODISCARD result<void> SetBkMode(const handle& dc, int mode);

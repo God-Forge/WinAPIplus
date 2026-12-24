@@ -40,7 +40,13 @@ WINPP_INLINE result<pipe_pair> make_pipe() {
     p.read = nullptr;
     p.write = nullptr;
     if (!::CreatePipe(&p.read, &p.write, &sa, 0)) return winpp::CaptureLastError("CreatePipe");
-    ::SetHandleInformation(p.read, HANDLE_FLAG_INHERIT, 0);
+    if (!::SetHandleInformation(p.read, HANDLE_FLAG_INHERIT, 0)) {
+        const DWORD err = ::GetLastError();
+        ::CloseHandle(p.read);
+        ::CloseHandle(p.write);
+        if (err != 0) return winpp::error(static_cast<unsigned long>(err), "SetHandleInformation");
+        return winpp::CaptureLastError("SetHandleInformation");
+    }
     return p;
 }
 
@@ -65,6 +71,7 @@ WINPP_INLINE void close_quietly(HANDLE& h) noexcept {
 
 WINPP_INLINE result<ProcessResult> run(const ProcessOptions& opts) {
     ProcessResult result;
+    if (opts.command_line.empty()) return winpp::error(87u, "CreateProcessW");  // ERROR_INVALID_PARAMETER
 
     detail::pipe_pair out_pipe;
     out_pipe.read = nullptr;
@@ -74,12 +81,19 @@ WINPP_INLINE result<ProcessResult> run(const ProcessOptions& opts) {
     err_pipe.write = nullptr;
 
     if (opts.capture_stdout) {
-        WINPP_TRY(p, detail::make_pipe());
-        out_pipe = p;
+        auto pr = detail::make_pipe();
+        if (!pr) return pr.error();
+        out_pipe = pr.value();
     }
     if (opts.capture_stderr) {
-        WINPP_TRY(p, detail::make_pipe());
-        err_pipe = p;
+        auto pr = detail::make_pipe();
+        if (!pr) {
+            // 第二个管道创建失败：回收第一个管道，避免泄漏。
+            detail::close_quietly(out_pipe.read);
+            detail::close_quietly(out_pipe.write);
+            return pr.error();
+        }
+        err_pipe = pr.value();
     }
 
     std::wstring cmdline = winpp::ToWide(opts.command_line);
@@ -93,20 +107,21 @@ WINPP_INLINE result<ProcessResult> run(const ProcessOptions& opts) {
         si.dwFlags |= STARTF_USESTDHANDLES;
         si.hStdInput = ::GetStdHandle(STD_INPUT_HANDLE);
         si.hStdOutput = out_pipe.write ? out_pipe.write : ::GetStdHandle(STD_OUTPUT_HANDLE);
-        si.hStdError = err_pipe.write
-                           ? err_pipe.write
-                           : (out_pipe.write ? out_pipe.write : ::GetStdHandle(STD_ERROR_HANDLE));
+        // 未捕获 stderr 时必须接回父进程的 STD_ERROR，不能复用 stdout 管道。
+        si.hStdError = err_pipe.write ? err_pipe.write : ::GetStdHandle(STD_ERROR_HANDLE);
     }
 
     PROCESS_INFORMATION pi;
     ::ZeroMemory(&pi, sizeof(pi));
 
+    // 仅在需要继承管道写端时开启句柄继承；不捕获输出时不继承任何句柄。
+    const BOOL bInherit = (out_pipe.write != nullptr || err_pipe.write != nullptr) ? TRUE : FALSE;
     const BOOL Ok = ::CreateProcessW(
         nullptr,
         &cmdline[0],
         nullptr,
         nullptr,
-        TRUE,
+        bInherit,
         CREATE_NO_WINDOW,
         nullptr,
         wdir.empty() ? nullptr : &wdir[0],
@@ -137,7 +152,13 @@ WINPP_INLINE result<ProcessResult> run(const ProcessOptions& opts) {
         });
     }
 
-    ::WaitForSingleObject(pi.hProcess, INFINITE);
+    const DWORD waitMs = opts.timeout_ms == 0 ? INFINITE : static_cast<DWORD>(opts.timeout_ms);
+    const DWORD waitRc = ::WaitForSingleObject(pi.hProcess, waitMs);
+    const bool timedOut = (waitRc == WAIT_TIMEOUT);
+    if (timedOut) {
+        ::TerminateProcess(pi.hProcess, 1460u);  // ERROR_TIMEOUT
+        ::WaitForSingleObject(pi.hProcess, INFINITE);
+    }
 
     if (t_out.joinable()) t_out.join();
     if (t_err.joinable()) t_err.join();
@@ -151,6 +172,8 @@ WINPP_INLINE result<ProcessResult> run(const ProcessOptions& opts) {
     detail::close_quietly(out_pipe.read);
     detail::close_quietly(err_pipe.read);
 
+    if (timedOut) return winpp::error(1460u, "sys::run timeout");  // ERROR_TIMEOUT
+    if (waitRc == WAIT_FAILED) return winpp::CaptureLastError("WaitForSingleObject");
     return result;
 }
 
@@ -189,6 +212,7 @@ WINPP_INLINE bool process::IsValid() const noexcept { return m_hProcess != nullp
 WINPP_INLINE HANDLE process::GetNative() const noexcept { return m_hProcess; }
 
 WINPP_INLINE result<handle> process::spawn(const ProcessOptions& opts) {
+    if (opts.command_line.empty()) return winpp::error(87u, "CreateProcessW");  // ERROR_INVALID_PARAMETER
     std::wstring cmdline = winpp::ToWide(opts.command_line);
     std::wstring wdir = winpp::ToWide(opts.working_dir);
 
@@ -199,7 +223,7 @@ WINPP_INLINE result<handle> process::spawn(const ProcessOptions& opts) {
     PROCESS_INFORMATION pi;
     ::ZeroMemory(&pi, sizeof(pi));
 
-    const BOOL Ok = ::CreateProcessW(nullptr, &cmdline[0], nullptr, nullptr, TRUE,
+    const BOOL Ok = ::CreateProcessW(nullptr, &cmdline[0], nullptr, nullptr, FALSE,
                                      CREATE_NO_WINDOW, nullptr,
                                      wdir.empty() ? nullptr : &wdir[0], &si, &pi);
     if (!Ok) return winpp::CaptureLastError("CreateProcessW");

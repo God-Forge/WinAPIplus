@@ -22,7 +22,7 @@ WINPP_INLINE result<String> GetClipboardText() {
     HANDLE h = ::GetClipboardData(CF_UNICODETEXT);
     if (h == nullptr) {
         ::CloseClipboard();
-        return winpp::error(0u, "剪贴板中没有文本");
+        return winpp::MakeError(winpp::WinPPErrorCode::noText, "ui::GetClipboardText");
     }
 
     const wchar_t* p = static_cast<const wchar_t*>(::GlobalLock(h));

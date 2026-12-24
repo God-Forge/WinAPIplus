@@ -851,8 +851,9 @@ WINPP_INLINE std::wstring ToWide(StringView u8) {
 //
 // 设计要点（见 Plan0 §6.1）：
 //   - message() 延迟格式化：正常路径零开销，只有真要打印时才调 FormatMessageW。
-//   - error 本身保持 header-only（内联），只依赖导出的 FormatWin32Message，
-//     这样跨 DLL 边界传递也不会踩模板实例化的坑。
+//   - 非 Win32 来源的错误使用自有 WinPPErrorCode + std::error_code（WinPPErrorCategory），
+//     不用 code=0 伪装失败；error::message() 统一产出 UTF-8。
+//   - error.context 拥有自己的内存，允许传入临时 StringView / std::string。
 
 
 #include <string>
@@ -860,13 +861,27 @@ WINPP_INLINE std::wstring ToWide(StringView u8) {
 
 namespace winpp {
 
+// WinAPI++ 自有业务错误码（非 Win32 来源）。
+enum class WinPPErrorCode : int {
+    noText = 1,               // 目标中没有可用文本（如剪贴板无文本）
+    typeMismatch = 2,         // 值类型不符合预期（如注册表值类型不匹配）
+    lastErrorUnavailable = 3, // API 失败但 GetLastError() 为 0
+    shellFailure = 4          // Shell / HRESULT 类失败（无对应 Win32 错误码）
+};
+
+// 自有错误类别（UTF-8 消息）。
+WINPP_API const std::error_category& WinPPErrorCategory() noexcept;
+
 // 把 Win32 错误码格式化成 UTF-8 消息。
 WINPP_NODISCARD WINPP_API String FormatWin32Message(unsigned long code);
 
+// 把 std::error_code 的消息统一转成 UTF-8（system_category 按 ACP 转码）。
+WINPP_NODISCARD WINPP_API String FormatStdError(const std::error_code& ec);
+
 struct error {
-    unsigned long   code    = 0;   // Win32 错误码（0 表示无 Win32 来源）
-    std::error_code Sys;           // 可选的 std::error_code
-    StringView     context;       // 出错位置，如 "CreateFileW"
+    unsigned long   code = 0;     // Win32 错误码（0 表示无 Win32 来源）
+    std::error_code Sys;          // 可选的 std::error_code（含 WinPPErrorCategory）
+    String          context;      // 出错位置，拥有 UTF-8 内存
 
     error() {}
 
@@ -876,10 +891,10 @@ struct error {
     explicit error(std::error_code ec, StringView ctx = StringView())
         : Sys(ec), context(ctx) {}
 
-    // 延迟格式化：调用时才展开成人类可读消息。
+    // 延迟格式化：调用时才展开成人类可读 UTF-8 消息。
     WINPP_NODISCARD String message() const {
         if (code != 0) return FormatWin32Message(code);
-        if (Sys) return String(Sys.message());
+        if (Sys) return FormatStdError(Sys);
         return String();
     }
 
@@ -888,7 +903,11 @@ struct error {
     }
 };
 
-// 捕获当前线程的 GetLastError()。
+// 构造自有业务错误（code=0，Sys 带 WinPPErrorCategory）。失败状态恒为 true。
+WINPP_NODISCARD WINPP_API error MakeError(WinPPErrorCode code,
+                                          StringView context = StringView()) noexcept;
+
+// 捕获当前线程的 GetLastError()；若错误码为 0 则返回 lastErrorUnavailable。
 WINPP_NODISCARD WINPP_API error CaptureLastError(StringView context = StringView()) noexcept;
 
 // 高频错误码判定
@@ -915,8 +934,37 @@ inline bool IsAlreadyExists(const error& e) noexcept { return e.code == 183u; } 
 #include <windows.h>
 
 #include <string>
+#include <system_error>
 
 namespace winpp {
+namespace detail {
+
+class winpp_error_category : public std::error_category {
+public:
+    const char* name() const noexcept override { return "winpp"; }
+
+    std::string message(int ev) const override {
+        switch (static_cast<WinPPErrorCode>(ev)) {
+            case WinPPErrorCode::noText:
+                return "目标中没有可用的文本数据";
+            case WinPPErrorCode::typeMismatch:
+                return "值类型与预期不匹配";
+            case WinPPErrorCode::lastErrorUnavailable:
+                return "Win32 API 失败但未提供错误码";
+            case WinPPErrorCode::shellFailure:
+                return "Shell 操作失败";
+            default:
+                return "WinAPI++ 错误";
+        }
+    }
+};
+
+}  // namespace detail
+
+WINPP_INLINE const std::error_category& WinPPErrorCategory() noexcept {
+    static detail::winpp_error_category category;
+    return category;
+}
 
 WINPP_INLINE String FormatWin32Message(unsigned long code) {
     wchar_t buf[512];
@@ -943,8 +991,42 @@ WINPP_INLINE String FormatWin32Message(unsigned long code) {
     return ToUtf8(WStringView(w.data(), w.size()));
 }
 
+WINPP_INLINE String FormatStdError(const std::error_code& ec) {
+    if (!ec) return String();
+
+    const std::string msg = ec.message();
+    if (msg.empty()) return String();
+
+    // 自有错误类别与 generic_category 的消息已是 UTF-8 / ASCII。
+    if (&ec.category() == &WinPPErrorCategory() ||
+        &ec.category() == &std::generic_category()) {
+        return String(msg);
+    }
+
+    // Windows system_category 的消息来自 FormatMessageA（当前 ANSI 代码页），转 UTF-8。
+    if (&ec.category() == &std::system_category()) {
+        const int n = ::MultiByteToWideChar(
+            CP_ACP, 0, msg.data(), static_cast<int>(msg.size()), nullptr, 0);
+        if (n > 0) {
+            std::wstring w(static_cast<std::size_t>(n), L'\0');
+            ::MultiByteToWideChar(
+                CP_ACP, 0, msg.data(), static_cast<int>(msg.size()), &w[0], n);
+            return ToUtf8(WStringView(w.data(), w.size()));
+        }
+    }
+    return String(msg);
+}
+
+WINPP_INLINE error MakeError(WinPPErrorCode code, StringView context) noexcept {
+    return error(std::error_code(static_cast<int>(code), WinPPErrorCategory()), context);
+}
+
 WINPP_INLINE error CaptureLastError(StringView context) noexcept {
-    return error(static_cast<unsigned long>(::GetLastError()), context);
+    const unsigned long code = static_cast<unsigned long>(::GetLastError());
+    if (code == 0) {
+        return MakeError(WinPPErrorCode::lastErrorUnavailable, context);
+    }
+    return error(code, context);
 }
 
 }  // namespace winpp
@@ -1197,8 +1279,12 @@ enum class HandleKind : unsigned int {
 
 namespace detail {
 
-// 所有 InternalXXHandle 的公共基类（仅作类型擦除标记）。
-struct InternalHandleBase {};
+// 所有 InternalXXHandle 的公共基类：类型擦除标记 + 可选存活探测。
+// IsAlive() 默认 true；窗口/控件等句柄可覆盖，在系统对象被外部销毁后返回 false。
+struct InternalHandleBase {
+    virtual ~InternalHandleBase() {}
+    virtual bool IsAlive() const noexcept { return true; }
+};
 
 // 内部句柄表的导出入口（实现见 detail/handle_table.inl）。
 WINPP_API void retainHandle(unsigned long long id) noexcept;
@@ -1443,18 +1529,29 @@ public:
     }
 
     std::shared_ptr<InternalHandleBase> lock(unsigned long long id, HandleKind kind) noexcept {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        Slot* s = find(id);
-        if (s == nullptr || !s->alive || s->kind != kind) {
-            return std::shared_ptr<InternalHandleBase>();
+        std::shared_ptr<InternalHandleBase> obj;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            Slot* s = find(id);
+            if (s == nullptr || !s->alive || s->kind != kind) {
+                return obj;
+            }
+            obj = s->obj;
         }
-        return s->obj;
+        // 在表锁之外做存活探测（IsWindow 等系统调用），避免锁内回调。
+        if (!obj || !obj->IsAlive()) return std::shared_ptr<InternalHandleBase>();
+        return obj;
     }
 
     bool valid(unsigned long long id, HandleKind kind) noexcept {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        Slot* s = find(id);
-        return s != nullptr && s->alive && s->kind == kind && static_cast<bool>(s->obj);
+        std::shared_ptr<InternalHandleBase> obj;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            Slot* s = find(id);
+            if (s == nullptr || !s->alive || s->kind != kind || !s->obj) return false;
+            obj = s->obj;
+        }
+        return obj->IsAlive();
     }
 
 private:
@@ -1963,7 +2060,13 @@ WINPP_INLINE result<void> remove(StringView p) {
 WINPP_INLINE result<String> GetKnownFolder(int csidl) {
     wchar_t buf[MAX_PATH];
     const HRESULT hr = ::SHGetFolderPathW(nullptr, csidl, nullptr, 0, buf);
-    if (FAILED(hr)) return winpp::error(static_cast<unsigned long>(hr), "SHGetFolderPathW");
+    if (FAILED(hr)) {
+        const DWORD code = static_cast<DWORD>(hr);
+        if (HRESULT_FACILITY(code) == FACILITY_WIN32) {
+            return winpp::error(static_cast<unsigned long>(HRESULT_CODE(code)), "SHGetFolderPathW");
+        }
+        return winpp::MakeError(winpp::WinPPErrorCode::shellFailure, "SHGetFolderPathW");
+    }
     return winpp::ToUtf8(winpp::WStringView(buf));
 }
 
@@ -1994,6 +2097,7 @@ struct ProcessOptions {
     StringView working_dir;      // 空表示继承当前目录
     bool        capture_stdout = false;
     bool        capture_stderr = false;
+    unsigned long timeout_ms = 0;  // 0 = 不超时；超时后终止子进程并返回 1460 (ERROR_TIMEOUT)
 };
 
 struct ProcessResult {
@@ -2091,7 +2195,13 @@ WINPP_INLINE result<pipe_pair> make_pipe() {
     p.read = nullptr;
     p.write = nullptr;
     if (!::CreatePipe(&p.read, &p.write, &sa, 0)) return winpp::CaptureLastError("CreatePipe");
-    ::SetHandleInformation(p.read, HANDLE_FLAG_INHERIT, 0);
+    if (!::SetHandleInformation(p.read, HANDLE_FLAG_INHERIT, 0)) {
+        const DWORD err = ::GetLastError();
+        ::CloseHandle(p.read);
+        ::CloseHandle(p.write);
+        if (err != 0) return winpp::error(static_cast<unsigned long>(err), "SetHandleInformation");
+        return winpp::CaptureLastError("SetHandleInformation");
+    }
     return p;
 }
 
@@ -2116,6 +2226,7 @@ WINPP_INLINE void close_quietly(HANDLE& h) noexcept {
 
 WINPP_INLINE result<ProcessResult> run(const ProcessOptions& opts) {
     ProcessResult result;
+    if (opts.command_line.empty()) return winpp::error(87u, "CreateProcessW");  // ERROR_INVALID_PARAMETER
 
     detail::pipe_pair out_pipe;
     out_pipe.read = nullptr;
@@ -2125,12 +2236,19 @@ WINPP_INLINE result<ProcessResult> run(const ProcessOptions& opts) {
     err_pipe.write = nullptr;
 
     if (opts.capture_stdout) {
-        WINPP_TRY(p, detail::make_pipe());
-        out_pipe = p;
+        auto pr = detail::make_pipe();
+        if (!pr) return pr.error();
+        out_pipe = pr.value();
     }
     if (opts.capture_stderr) {
-        WINPP_TRY(p, detail::make_pipe());
-        err_pipe = p;
+        auto pr = detail::make_pipe();
+        if (!pr) {
+            // 第二个管道创建失败：回收第一个管道，避免泄漏。
+            detail::close_quietly(out_pipe.read);
+            detail::close_quietly(out_pipe.write);
+            return pr.error();
+        }
+        err_pipe = pr.value();
     }
 
     std::wstring cmdline = winpp::ToWide(opts.command_line);
@@ -2144,20 +2262,21 @@ WINPP_INLINE result<ProcessResult> run(const ProcessOptions& opts) {
         si.dwFlags |= STARTF_USESTDHANDLES;
         si.hStdInput = ::GetStdHandle(STD_INPUT_HANDLE);
         si.hStdOutput = out_pipe.write ? out_pipe.write : ::GetStdHandle(STD_OUTPUT_HANDLE);
-        si.hStdError = err_pipe.write
-                           ? err_pipe.write
-                           : (out_pipe.write ? out_pipe.write : ::GetStdHandle(STD_ERROR_HANDLE));
+        // 未捕获 stderr 时必须接回父进程的 STD_ERROR，不能复用 stdout 管道。
+        si.hStdError = err_pipe.write ? err_pipe.write : ::GetStdHandle(STD_ERROR_HANDLE);
     }
 
     PROCESS_INFORMATION pi;
     ::ZeroMemory(&pi, sizeof(pi));
 
+    // 仅在需要继承管道写端时开启句柄继承；不捕获输出时不继承任何句柄。
+    const BOOL bInherit = (out_pipe.write != nullptr || err_pipe.write != nullptr) ? TRUE : FALSE;
     const BOOL Ok = ::CreateProcessW(
         nullptr,
         &cmdline[0],
         nullptr,
         nullptr,
-        TRUE,
+        bInherit,
         CREATE_NO_WINDOW,
         nullptr,
         wdir.empty() ? nullptr : &wdir[0],
@@ -2188,7 +2307,13 @@ WINPP_INLINE result<ProcessResult> run(const ProcessOptions& opts) {
         });
     }
 
-    ::WaitForSingleObject(pi.hProcess, INFINITE);
+    const DWORD waitMs = opts.timeout_ms == 0 ? INFINITE : static_cast<DWORD>(opts.timeout_ms);
+    const DWORD waitRc = ::WaitForSingleObject(pi.hProcess, waitMs);
+    const bool timedOut = (waitRc == WAIT_TIMEOUT);
+    if (timedOut) {
+        ::TerminateProcess(pi.hProcess, 1460u);  // ERROR_TIMEOUT
+        ::WaitForSingleObject(pi.hProcess, INFINITE);
+    }
 
     if (t_out.joinable()) t_out.join();
     if (t_err.joinable()) t_err.join();
@@ -2202,6 +2327,8 @@ WINPP_INLINE result<ProcessResult> run(const ProcessOptions& opts) {
     detail::close_quietly(out_pipe.read);
     detail::close_quietly(err_pipe.read);
 
+    if (timedOut) return winpp::error(1460u, "sys::run timeout");  // ERROR_TIMEOUT
+    if (waitRc == WAIT_FAILED) return winpp::CaptureLastError("WaitForSingleObject");
     return result;
 }
 
@@ -2240,6 +2367,7 @@ WINPP_INLINE bool process::IsValid() const noexcept { return m_hProcess != nullp
 WINPP_INLINE HANDLE process::GetNative() const noexcept { return m_hProcess; }
 
 WINPP_INLINE result<handle> process::spawn(const ProcessOptions& opts) {
+    if (opts.command_line.empty()) return winpp::error(87u, "CreateProcessW");  // ERROR_INVALID_PARAMETER
     std::wstring cmdline = winpp::ToWide(opts.command_line);
     std::wstring wdir = winpp::ToWide(opts.working_dir);
 
@@ -2250,7 +2378,7 @@ WINPP_INLINE result<handle> process::spawn(const ProcessOptions& opts) {
     PROCESS_INFORMATION pi;
     ::ZeroMemory(&pi, sizeof(pi));
 
-    const BOOL Ok = ::CreateProcessW(nullptr, &cmdline[0], nullptr, nullptr, TRUE,
+    const BOOL Ok = ::CreateProcessW(nullptr, &cmdline[0], nullptr, nullptr, FALSE,
                                      CREATE_NO_WINDOW, nullptr,
                                      wdir.empty() ? nullptr : &wdir[0], &si, &pi);
     if (!Ok) return winpp::CaptureLastError("CreateProcessW");
@@ -2450,7 +2578,7 @@ WINPP_INLINE result<String> key::GetString(StringView name) const {
         return winpp::error(static_cast<unsigned long>(rc), "RegQueryValueExW");
     }
     if (type != REG_SZ && type != REG_EXPAND_SZ) {
-        return winpp::error(0u, "值类型不是字符串");
+        return winpp::MakeError(winpp::WinPPErrorCode::typeMismatch, "key::GetString");
     }
 
     std::wstring buf(static_cast<std::size_t>(GetSize) / sizeof(wchar_t) + 1, L'\0');
@@ -2477,7 +2605,7 @@ WINPP_INLINE result<unsigned long> key::GetDword(StringView name) const {
     if (rc != ERROR_SUCCESS) {
         return winpp::error(static_cast<unsigned long>(rc), "RegQueryValueExW");
     }
-    if (type != REG_DWORD) return winpp::error(0u, "值类型不是 DWORD");
+    if (type != REG_DWORD) return winpp::MakeError(winpp::WinPPErrorCode::typeMismatch, "key::GetDword");
     return static_cast<unsigned long>(value);
 }
 
@@ -2641,18 +2769,25 @@ namespace sys {
 
 WINPP_INLINE result<String> GetEnv(StringView name) {
     const winpp::WideString wname(name);
+    ::SetLastError(ERROR_SUCCESS);
     const DWORD need = ::GetEnvironmentVariableW(wname.c_str(), nullptr, 0);
     if (need == 0) {
         const DWORD err = ::GetLastError();
         if (err == ERROR_ENVVAR_NOT_FOUND) {
             return winpp::error(203u, "GetEnvironmentVariableW");  // ERROR_ENVVAR_NOT_FOUND
         }
+        if (err == ERROR_SUCCESS) return String();  // 变量存在但值为空
         return winpp::error(static_cast<unsigned long>(err), "GetEnvironmentVariableW");
     }
 
     std::wstring buf(static_cast<std::size_t>(need), L'\0');
+    ::SetLastError(ERROR_SUCCESS);
     const DWORD n = ::GetEnvironmentVariableW(wname.c_str(), &buf[0], need);
-    if (n == 0) return winpp::CaptureLastError("GetEnvironmentVariableW");
+    if (n == 0) {
+        const DWORD err = ::GetLastError();
+        if (err == ERROR_SUCCESS) return String();  // 空值
+        return winpp::error(static_cast<unsigned long>(err), "GetEnvironmentVariableW");
+    }
     buf.resize(static_cast<std::size_t>(n));
     return winpp::ToUtf8(winpp::WStringView(buf.data(), buf.size()));
 }
@@ -3260,6 +3395,7 @@ WINPP_INLINE result<SC_HANDLE> ServiceGetNative(const handle& h) {
 #include <windows.h>
 
 #include <functional>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -3315,6 +3451,7 @@ private:
     HWND m_hWnd;
     unsigned long long m_selfHandleID;
     std::unordered_map<UINT, handler> m_mapHandlers;
+    mutable std::mutex m_mtx;   // 保护 m_mapHandlers（回调执行期间不持锁）
 };
 
 // 全局消息循环（不需要绑定某个窗口时使用）
@@ -3338,6 +3475,7 @@ namespace detail {
 struct InternalWindowHandle : InternalHandleBase {
     winpp::ui::window m_window;
     explicit InternalWindowHandle(winpp::ui::window&& w) : m_window(std::move(w)) {}
+    bool IsAlive() const noexcept override { return m_window.IsValid(); }
 };
 }  // namespace detail
 
@@ -3388,28 +3526,30 @@ inline bool window::IsValid() const noexcept {
 }
 
 inline void window::show(int cmd) noexcept {
-    if (m_hWnd != nullptr) ::ShowWindow(m_hWnd, cmd);
+    if (m_hWnd != nullptr && ::IsWindow(m_hWnd)) ::ShowWindow(m_hWnd, cmd);
 }
 
 inline void window::hide() noexcept {
-    if (m_hWnd != nullptr) ::ShowWindow(m_hWnd, SW_HIDE);
+    if (m_hWnd != nullptr && ::IsWindow(m_hWnd)) ::ShowWindow(m_hWnd, SW_HIDE);
 }
 
 inline void window::close() noexcept {
-    if (m_hWnd != nullptr) ::PostMessageW(m_hWnd, WM_CLOSE, 0, 0);
+    if (m_hWnd != nullptr && ::IsWindow(m_hWnd)) ::PostMessageW(m_hWnd, WM_CLOSE, 0, 0);
 }
 
 inline void window::SetTitle(StringView title) {
-    if (m_hWnd == nullptr) return;
+    if (m_hWnd == nullptr || !::IsWindow(m_hWnd)) return;
     const winpp::WideString w(title);
     ::SetWindowTextW(m_hWnd, w.c_str());
 }
 
 inline void window::on(UINT msg, handler h) {
+    std::lock_guard<std::mutex> lock(m_mtx);
     m_mapHandlers[msg] = std::move(h);
 }
 
 inline void window::off(UINT msg) {
+    std::lock_guard<std::mutex> lock(m_mtx);
     m_mapHandlers.erase(msg);
 }
 
@@ -3438,10 +3578,16 @@ inline LRESULT CALLBACK window::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 }
 
 inline LRESULT window::dispatch(UINT msg, WPARAM wp, LPARAM lp) {
-    std::unordered_map<UINT, handler>::iterator it = m_mapHandlers.find(msg);
-    if (it != m_mapHandlers.end() && it->second) {
+    // 在锁内只拷贝任务函数，释放锁后再执行；处理器内部 on/off 不会破坏正在执行的函数对象。
+    handler cb;
+    {
+        std::lock_guard<std::mutex> lock(m_mtx);
+        std::unordered_map<UINT, handler>::iterator it = m_mapHandlers.find(msg);
+        if (it != m_mapHandlers.end()) cb = it->second;
+    }
+    if (cb) {
         winpp::handle self = winpp::detail::cloneHandle(m_selfHandleID, winpp::HandleKind::window);
-        return it->second(std::move(self), msg, wp, lp);
+        return cb(std::move(self), msg, wp, lp);
     }
     if (msg == WM_DESTROY) {
         ::PostQuitMessage(0);
@@ -3648,7 +3794,7 @@ public:
     bool IsValid() const noexcept;
     HWND GetNative() const noexcept { return m_hWnd; }
 
-    void SetText(StringView GetText);
+    void SetText(StringView text);
     String GetText() const;
     void SetEnabled(bool on);
     void show(int cmd = SW_SHOW);
@@ -3662,14 +3808,14 @@ protected:
 class button : public control {
 public:
     // 返回统一句柄（HandleKind::button）；parent 为窗口 Handle。
-    WINPP_NODISCARD static result<handle> create(const handle& parent, StringView GetText,
+    WINPP_NODISCARD static result<handle> create(const handle& parent, StringView text,
                                                  int id, int x, int y, int w, int h);
 };
 
 class edit : public control {
 public:
     // 返回统一句柄（HandleKind::edit）；parent 为窗口 Handle。
-    WINPP_NODISCARD static result<handle> create(const handle& parent, StringView GetText,
+    WINPP_NODISCARD static result<handle> create(const handle& parent, StringView text,
                                                  int id, int x, int y, int w, int h);
 };
 
@@ -3679,7 +3825,7 @@ public:
     WINPP_NODISCARD static result<handle> create(const handle& parent, int id,
                                                  int x, int y, int w, int h);
 
-    void        AddItem(StringView GetText);
+    void        AddItem(StringView text);
     int         GetCount() const;
     String GetItem(int index) const;
     int         GetSelection() const;
@@ -3703,14 +3849,17 @@ namespace detail {
 struct InternalButtonHandle : InternalHandleBase {
     winpp::ui::button m_control;
     explicit InternalButtonHandle(winpp::ui::button&& c) : m_control(std::move(c)) {}
+    bool IsAlive() const noexcept override { return m_control.IsValid(); }
 };
 struct InternalEditHandle : InternalHandleBase {
     winpp::ui::edit m_control;
     explicit InternalEditHandle(winpp::ui::edit&& c) : m_control(std::move(c)) {}
+    bool IsAlive() const noexcept override { return m_control.IsValid(); }
 };
 struct InternalListBoxHandle : InternalHandleBase {
     winpp::ui::ListBox m_control;
     explicit InternalListBoxHandle(winpp::ui::ListBox&& c) : m_control(std::move(c)) {}
+    bool IsAlive() const noexcept override { return m_control.IsValid(); }
 };
 }  // namespace detail
 
@@ -3744,14 +3893,14 @@ inline bool control::IsValid() const noexcept {
     return m_hWnd != nullptr && ::IsWindow(m_hWnd) != 0;
 }
 
-inline void control::SetText(StringView GetText) {
-    if (m_hWnd == nullptr) return;
-    const winpp::WideString w(GetText);
+inline void control::SetText(StringView text) {
+    if (m_hWnd == nullptr || !::IsWindow(m_hWnd)) return;
+    const winpp::WideString w(text);
     ::SetWindowTextW(m_hWnd, w.c_str());
 }
 
 inline String control::GetText() const {
-    if (m_hWnd == nullptr) return String();
+    if (m_hWnd == nullptr || !::IsWindow(m_hWnd)) return String();
     const int len = ::GetWindowTextLengthW(m_hWnd);
     if (len <= 0) return String();
 
@@ -3763,25 +3912,25 @@ inline String control::GetText() const {
 }
 
 inline void control::SetEnabled(bool on) {
-    if (m_hWnd != nullptr) ::EnableWindow(m_hWnd, on ? TRUE : FALSE);
+    if (m_hWnd != nullptr && ::IsWindow(m_hWnd)) ::EnableWindow(m_hWnd, on ? TRUE : FALSE);
 }
 
 inline void control::show(int cmd) {
-    if (m_hWnd != nullptr) ::ShowWindow(m_hWnd, cmd);
+    if (m_hWnd != nullptr && ::IsWindow(m_hWnd)) ::ShowWindow(m_hWnd, cmd);
 }
 
 inline void control::hide() noexcept {
-    if (m_hWnd != nullptr) ::ShowWindow(m_hWnd, SW_HIDE);
+    if (m_hWnd != nullptr && ::IsWindow(m_hWnd)) ::ShowWindow(m_hWnd, SW_HIDE);
 }
 
-inline result<handle> button::create(const handle& parent, StringView GetText, int id,
+inline result<handle> button::create(const handle& parent, StringView text, int id,
                                      int x, int y, int w, int h) {
     std::shared_ptr<winpp::detail::InternalWindowHandle> pw =
         winpp::detail::resolveHandle<winpp::detail::InternalWindowHandle>(parent, winpp::HandleKind::window);
     if (!pw) return winpp::error(6u, "button::create");
     const HWND parentHwnd = pw->m_window.GetNative();
 
-    const winpp::WideString wtext(GetText);
+    const winpp::WideString wtext(text);
     const HWND hwnd = ::CreateWindowExW(
         0, L"BUTTON", wtext.c_str(),
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
@@ -3796,14 +3945,14 @@ inline result<handle> button::create(const handle& parent, StringView GetText, i
         winpp::HandleKind::button, std::move(b));
 }
 
-inline result<handle> edit::create(const handle& parent, StringView GetText, int id,
+inline result<handle> edit::create(const handle& parent, StringView text, int id,
                                  int x, int y, int w, int h) {
     std::shared_ptr<winpp::detail::InternalWindowHandle> pw =
         winpp::detail::resolveHandle<winpp::detail::InternalWindowHandle>(parent, winpp::HandleKind::window);
     if (!pw) return winpp::error(6u, "edit::create");
     const HWND parentHwnd = pw->m_window.GetNative();
 
-    const winpp::WideString wtext(GetText);
+    const winpp::WideString wtext(text);
     const HWND hwnd = ::CreateWindowExW(
         WS_EX_CLIENTEDGE, L"EDIT", wtext.c_str(),
         WS_CHILD | WS_VISIBLE | ES_LEFT | ES_AUTOHSCROLL,
@@ -3838,19 +3987,19 @@ inline result<handle> ListBox::create(const handle& parent, int id, int x, int y
         winpp::HandleKind::list_box, std::move(lb));
 }
 
-inline void ListBox::AddItem(StringView GetText) {
-    if (m_hWnd == nullptr) return;
-    const winpp::WideString w(GetText);
+inline void ListBox::AddItem(StringView text) {
+    if (m_hWnd == nullptr || !::IsWindow(m_hWnd)) return;
+    const winpp::WideString w(text);
     ::SendMessageW(m_hWnd, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(w.c_str()));
 }
 
 inline int ListBox::GetCount() const {
-    if (m_hWnd == nullptr) return 0;
+    if (m_hWnd == nullptr || !::IsWindow(m_hWnd)) return 0;
     return static_cast<int>(::SendMessageW(m_hWnd, LB_GETCOUNT, 0, 0));
 }
 
 inline String ListBox::GetItem(int index) const {
-    if (m_hWnd == nullptr) return String();
+    if (m_hWnd == nullptr || !::IsWindow(m_hWnd)) return String();
     const LRESULT len = ::SendMessageW(m_hWnd, LB_GETTEXTLEN,
                                        static_cast<WPARAM>(index), 0);
     if (len <= 0) return String();
@@ -3863,12 +4012,12 @@ inline String ListBox::GetItem(int index) const {
 }
 
 inline int ListBox::GetSelection() const {
-    if (m_hWnd == nullptr) return -1;
+    if (m_hWnd == nullptr || !::IsWindow(m_hWnd)) return -1;
     return static_cast<int>(::SendMessageW(m_hWnd, LB_GETCURSEL, 0, 0));
 }
 
 inline void ListBox::SetSelection(int index) {
-    if (m_hWnd != nullptr) {
+    if (m_hWnd != nullptr && ::IsWindow(m_hWnd)) {
         ::SendMessageW(m_hWnd, LB_SETCURSEL, static_cast<WPARAM>(index), 0);
     }
 }
@@ -4102,7 +4251,7 @@ WINPP_INLINE result<String> GetClipboardText() {
     HANDLE h = ::GetClipboardData(CF_UNICODETEXT);
     if (h == nullptr) {
         ::CloseClipboard();
-        return winpp::error(0u, "剪贴板中没有文本");
+        return winpp::MakeError(winpp::WinPPErrorCode::noText, "ui::GetClipboardText");
     }
 
     const wchar_t* p = static_cast<const wchar_t*>(::GlobalLock(h));
@@ -4176,12 +4325,12 @@ WINPP_NODISCARD result<int> run(const handle& h);
 WINPP_NODISCARD result<HWND> GetNative(const handle& h);
 
 // ---- 控件 Handle（HandleKind::button / edit / list_box）----
-WINPP_NODISCARD result<void> SetText(const handle& h, StringView GetText);
+WINPP_NODISCARD result<void> SetText(const handle& h, StringView text);
 WINPP_NODISCARD result<String> GetText(const handle& h);
 WINPP_NODISCARD result<void> SetEnabled(const handle& h, bool on);
 
 // ---- ListBox Handle（HandleKind::list_box）----
-WINPP_NODISCARD result<void> AddItem(const handle& h, StringView GetText);
+WINPP_NODISCARD result<void> AddItem(const handle& h, StringView text);
 WINPP_NODISCARD result<int> GetCount(const handle& h);
 WINPP_NODISCARD result<String> GetItem(const handle& h, int index);
 WINPP_NODISCARD result<int> GetSelection(const handle& h);
@@ -4302,10 +4451,10 @@ inline result<HWND> GetNative(const handle& h) {
     return c->GetNative();
 }
 
-inline result<void> SetText(const handle& h, StringView GetText) {
+inline result<void> SetText(const handle& h, StringView text) {
     std::shared_ptr<control> c = winpp::detail::lockControl(h);
     if (!c) return winpp::error(6u, "ui::SetText");
-    c->SetText(GetText);
+    c->SetText(text);
     return result<void>();
 }
 
@@ -4322,11 +4471,11 @@ inline result<void> SetEnabled(const handle& h, bool on) {
     return result<void>();
 }
 
-inline result<void> AddItem(const handle& h, StringView GetText) {
+inline result<void> AddItem(const handle& h, StringView text) {
     std::shared_ptr<winpp::detail::InternalListBoxHandle> p =
         winpp::detail::resolveHandle<winpp::detail::InternalListBoxHandle>(h, winpp::HandleKind::list_box);
     if (!p) return winpp::error(6u, "ui::AddItem");
-    p->m_control.AddItem(GetText);
+    p->m_control.AddItem(text);
     return result<void>();
 }
 
@@ -4419,15 +4568,16 @@ public:
     void release() noexcept;
 
     // ---- 内部绘制成员（对外统一走 gdi 自由函数）----
-    void FillRect(const RECT& rc, HBRUSH brush) noexcept;
-    void TextOut(int x, int y, StringView GetText);
-    void TextRect(const RECT& rc, StringView GetText, unsigned format = DT_LEFT);
-    void SetTextColor(COLORREF color) noexcept;
-    void SetBkMode(int mode) noexcept;
-    void SetBkColor(COLORREF color) noexcept;
-    void DrawRectangle(const RECT& rc) noexcept;
-    void DrawLine(int x1, int y1, int x2, int y2) noexcept;
-    void DrawEllipse(const RECT& rc) noexcept;
+    // 返回 Win32 调用是否成功；失败时返回带 GetLastError() 的错误。
+    result<void> FillRect(const RECT& rc, HBRUSH brush);
+    result<void> TextOut(int x, int y, StringView text);
+    result<void> TextRect(const RECT& rc, StringView text, unsigned format = DT_LEFT);
+    result<void> SetTextColor(COLORREF color);
+    result<void> SetBkMode(int mode);
+    result<void> SetBkColor(COLORREF color);
+    result<void> DrawRectangle(const RECT& rc);
+    result<void> DrawLine(int x1, int y1, int x2, int y2);
+    result<void> DrawEllipse(const RECT& rc);
 
 private:
     HDC  m_hDc;
@@ -4446,12 +4596,15 @@ public:
     ~BackBuffer();
 
     // 返回统一句柄（HandleKind::back_buffer）。
+    // raw HDC 版不延长目标 DC 生命周期；Handle 版会把目标 DC 的 handle 保存在
+    // BackBuffer 内部，直到 BackBuffer 释放才释放该引用。
     WINPP_NODISCARD static result<handle> create(HDC target, int width, int height);
+    WINPP_NODISCARD static result<handle> create(const handle& targetDc, int width, int height);
 
     bool IsValid() const noexcept { return m_hMemDc != nullptr; }
     HDC  GetNative() const noexcept { return m_hMemDc; }
 
-    void flush(int x = 0, int y = 0) noexcept;
+    WINPP_NODISCARD result<void> flush(int x = 0, int y = 0);
 
 private:
     void destroy() noexcept;
@@ -4462,12 +4615,13 @@ private:
     HDC     m_hTarget;
     int     m_nWidth;
     int     m_nHeight;
+    winpp::handle m_targetDc;   // 可选：延长目标 DC 生命周期（Handle 重载）
 };
 
 // ---- GDI 句柄操作（第一参数为 HandleKind::device_context 的 handle）----
 WINPP_NODISCARD result<void> FillRect(const handle& dc, const RECT& rc, const handle& brush);
-WINPP_NODISCARD result<void> TextOut(const handle& dc, int x, int y, StringView GetText);
-WINPP_NODISCARD result<void> TextRect(const handle& dc, const RECT& rc, StringView GetText,
+WINPP_NODISCARD result<void> TextOut(const handle& dc, int x, int y, StringView text);
+WINPP_NODISCARD result<void> TextRect(const handle& dc, const RECT& rc, StringView text,
                                       unsigned format = DT_LEFT);
 WINPP_NODISCARD result<void> SetTextColor(const handle& dc, COLORREF color);
 WINPP_NODISCARD result<void> SetBkMode(const handle& dc, int mode);
@@ -4522,6 +4676,7 @@ WINPP_NODISCARD result<handle> MakeFont(StringView face, int height,
 WINPP_NODISCARD result<HGDIOBJ> GetObject(const handle& h);
 
 // 把 GDI 对象选进 DC，析构时自动恢复原对象。参数均为 Handle。
+// 内部保存 DC 与 GDI 对象的 handle 副本，保证 selector 存活期间两者不会被释放。
 class ObjectSelector {
 public:
     ObjectSelector(const handle& dc, const handle& obj) noexcept;
@@ -4533,6 +4688,8 @@ public:
     HGDIOBJ GetOld() const noexcept { return m_old; }
 
 private:
+    winpp::handle m_dc;    // 保活 DC
+    winpp::handle m_obj;   // 保活被选中的 GDI 对象
     HDC     m_hdc;
     HGDIOBJ m_old;
 };
@@ -4652,47 +4809,73 @@ inline result<handle> DeviceContext::CreateCompatible(HDC src) {
         winpp::HandleKind::device_context, std::move(d));
 }
 
-inline void DeviceContext::FillRect(const RECT& rc, HBRUSH brush) noexcept {
-    if (m_hDc != nullptr) ::FillRect(m_hDc, &rc, brush);
+inline result<void> DeviceContext::FillRect(const RECT& rc, HBRUSH brush) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::FillRect");
+    if (!::FillRect(m_hDc, &rc, brush)) return winpp::CaptureLastError("FillRect");
+    return result<void>();
 }
 
-inline void DeviceContext::TextOut(int x, int y, StringView GetText) {
-    if (m_hDc == nullptr) return;
-    const winpp::WideString w(GetText);
-    ::TextOutW(m_hDc, x, y, w.c_str(), static_cast<int>(w.str().size()));
+inline result<void> DeviceContext::TextOut(int x, int y, StringView text) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::TextOut");
+    const winpp::WideString w(text);
+    if (!::TextOutW(m_hDc, x, y, w.c_str(), static_cast<int>(w.str().size()))) {
+        return winpp::CaptureLastError("TextOutW");
+    }
+    return result<void>();
 }
 
-inline void DeviceContext::TextRect(const RECT& rc, StringView GetText, unsigned format) {
-    if (m_hDc == nullptr) return;
-    const winpp::WideString w(GetText);
+inline result<void> DeviceContext::TextRect(const RECT& rc, StringView text, unsigned format) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::TextRect");
+    const winpp::WideString w(text);
     RECT r = rc;
-    ::DrawTextW(m_hDc, w.c_str(), static_cast<int>(w.str().size()), &r, format);
+    const int n = ::DrawTextW(m_hDc, w.c_str(), static_cast<int>(w.str().size()), &r, format);
+    if (n == 0 && !text.empty()) return winpp::CaptureLastError("DrawTextW");
+    return result<void>();
 }
 
-inline void DeviceContext::SetTextColor(COLORREF color) noexcept {
-    if (m_hDc != nullptr) ::SetTextColor(m_hDc, color);
+inline result<void> DeviceContext::SetTextColor(COLORREF color) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::SetTextColor");
+    if (::SetTextColor(m_hDc, color) == CLR_INVALID) {
+        return winpp::CaptureLastError("SetTextColor");
+    }
+    return result<void>();
 }
 
-inline void DeviceContext::SetBkMode(int mode) noexcept {
-    if (m_hDc != nullptr) ::SetBkMode(m_hDc, mode);
+inline result<void> DeviceContext::SetBkMode(int mode) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::SetBkMode");
+    if (::SetBkMode(m_hDc, mode) == 0) return winpp::CaptureLastError("SetBkMode");
+    return result<void>();
 }
 
-inline void DeviceContext::SetBkColor(COLORREF color) noexcept {
-    if (m_hDc != nullptr) ::SetBkColor(m_hDc, color);
+inline result<void> DeviceContext::SetBkColor(COLORREF color) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::SetBkColor");
+    if (::SetBkColor(m_hDc, color) == CLR_INVALID) {
+        return winpp::CaptureLastError("SetBkColor");
+    }
+    return result<void>();
 }
 
-inline void DeviceContext::DrawRectangle(const RECT& rc) noexcept {
-    if (m_hDc != nullptr) ::Rectangle(m_hDc, rc.left, rc.top, rc.right, rc.bottom);
+inline result<void> DeviceContext::DrawRectangle(const RECT& rc) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::DrawRectangle");
+    if (!::Rectangle(m_hDc, rc.left, rc.top, rc.right, rc.bottom)) {
+        return winpp::CaptureLastError("Rectangle");
+    }
+    return result<void>();
 }
 
-inline void DeviceContext::DrawLine(int x1, int y1, int x2, int y2) noexcept {
-    if (m_hDc == nullptr) return;
-    ::MoveToEx(m_hDc, x1, y1, nullptr);
-    ::LineTo(m_hDc, x2, y2);
+inline result<void> DeviceContext::DrawLine(int x1, int y1, int x2, int y2) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::DrawLine");
+    if (!::MoveToEx(m_hDc, x1, y1, nullptr)) return winpp::CaptureLastError("MoveToEx");
+    if (!::LineTo(m_hDc, x2, y2)) return winpp::CaptureLastError("LineTo");
+    return result<void>();
 }
 
-inline void DeviceContext::DrawEllipse(const RECT& rc) noexcept {
-    if (m_hDc != nullptr) ::Ellipse(m_hDc, rc.left, rc.top, rc.right, rc.bottom);
+inline result<void> DeviceContext::DrawEllipse(const RECT& rc) {
+    if (m_hDc == nullptr) return winpp::error(6u, "DeviceContext::DrawEllipse");
+    if (!::Ellipse(m_hDc, rc.left, rc.top, rc.right, rc.bottom)) {
+        return winpp::CaptureLastError("Ellipse");
+    }
+    return result<void>();
 }
 
 // ---------------------------------------------------------------
@@ -4700,11 +4883,12 @@ inline void DeviceContext::DrawEllipse(const RECT& rc) noexcept {
 // ---------------------------------------------------------------
 inline BackBuffer::BackBuffer() noexcept
     : m_hMemDc(nullptr), m_hBitmap(nullptr), m_hOldBitmap(nullptr),
-      m_hTarget(nullptr), m_nWidth(0), m_nHeight(0) {}
+      m_hTarget(nullptr), m_nWidth(0), m_nHeight(0), m_targetDc() {}
 
 inline BackBuffer::BackBuffer(BackBuffer&& other) noexcept
     : m_hMemDc(other.m_hMemDc), m_hBitmap(other.m_hBitmap), m_hOldBitmap(other.m_hOldBitmap),
-      m_hTarget(other.m_hTarget), m_nWidth(other.m_nWidth), m_nHeight(other.m_nHeight) {
+      m_hTarget(other.m_hTarget), m_nWidth(other.m_nWidth), m_nHeight(other.m_nHeight),
+      m_targetDc(std::move(other.m_targetDc)) {
     other.m_hMemDc = nullptr;
     other.m_hBitmap = nullptr;
     other.m_hOldBitmap = nullptr;
@@ -4722,6 +4906,7 @@ inline BackBuffer& BackBuffer::operator=(BackBuffer&& other) noexcept {
         m_hTarget = other.m_hTarget;
         m_nWidth = other.m_nWidth;
         m_nHeight = other.m_nHeight;
+        m_targetDc = std::move(other.m_targetDc);
         other.m_hMemDc = nullptr;
         other.m_hBitmap = nullptr;
         other.m_hOldBitmap = nullptr;
@@ -4748,6 +4933,7 @@ inline void BackBuffer::destroy() noexcept {
     m_hTarget = nullptr;
     m_nWidth = 0;
     m_nHeight = 0;
+    m_targetDc = winpp::handle();
 }
 
 inline result<handle> BackBuffer::create(HDC target, int width, int height) {
@@ -4764,12 +4950,19 @@ inline result<handle> BackBuffer::create(HDC target, int width, int height) {
         return winpp::CaptureLastError("CreateCompatibleBitmap");
     }
 
-    const HGDIOBJ GetOld = ::SelectObject(mem, bmp);
+    const HGDIOBJ oldObj = ::SelectObject(mem, bmp);
+    if (oldObj == nullptr || oldObj == HGDI_ERROR) {
+        const DWORD err = ::GetLastError();
+        ::DeleteObject(bmp);
+        ::DeleteDC(mem);
+        if (err != 0) return winpp::error(static_cast<unsigned long>(err), "SelectObject");
+        return winpp::CaptureLastError("SelectObject");
+    }
 
     BackBuffer bb;
     bb.m_hMemDc = mem;
     bb.m_hBitmap = bmp;
-    bb.m_hOldBitmap = GetOld;
+    bb.m_hOldBitmap = oldObj;
     bb.m_hTarget = target;
     bb.m_nWidth = width;
     bb.m_nHeight = height;
@@ -4777,9 +4970,32 @@ inline result<handle> BackBuffer::create(HDC target, int width, int height) {
         winpp::HandleKind::back_buffer, std::move(bb));
 }
 
-inline void BackBuffer::flush(int x, int y) noexcept {
-    if (m_hMemDc == nullptr || m_hTarget == nullptr) return;
-    ::BitBlt(m_hTarget, x, y, m_nWidth, m_nHeight, m_hMemDc, 0, 0, SRCCOPY);
+inline result<handle> BackBuffer::create(const handle& targetDc, int width, int height) {
+    std::shared_ptr<winpp::detail::InternalDcHandle> pDc =
+        winpp::detail::resolveHandle<winpp::detail::InternalDcHandle>(
+            targetDc, winpp::HandleKind::device_context);
+    if (!pDc) return winpp::error(6u, "BackBuffer::create");
+    const HDC hdc = pDc->m_ctx.GetNative();
+    if (hdc == nullptr) return winpp::error(6u, "BackBuffer::create");
+
+    auto bh = create(hdc, width, height);
+    if (!bh) return bh;
+
+    std::shared_ptr<winpp::detail::InternalBackBufferHandle> pBb =
+        winpp::detail::resolveHandle<winpp::detail::InternalBackBufferHandle>(
+            bh.value(), winpp::HandleKind::back_buffer);
+    if (pBb) pBb->m_bb.m_targetDc = targetDc;  // 保活目标 DC
+    return bh;
+}
+
+inline result<void> BackBuffer::flush(int x, int y) {
+    if (m_hMemDc == nullptr || m_hTarget == nullptr) {
+        return winpp::error(6u, "BackBuffer::flush");
+    }
+    if (!::BitBlt(m_hTarget, x, y, m_nWidth, m_nHeight, m_hMemDc, 0, 0, SRCCOPY)) {
+        return winpp::CaptureLastError("BitBlt");
+    }
+    return result<void>();
 }
 
 // ---------------------------------------------------------------
@@ -4849,7 +5065,7 @@ inline result<HDC> GetDc(const handle& h) {
 }
 
 // ---------------------------------------------------------------
-// Handle 绘制操作
+// Handle 绘制操作：把 Win32 返回值检查结果原样返回
 // ---------------------------------------------------------------
 #define WINPP_GDI_DC_GUARD(name) \
     std::shared_ptr<winpp::detail::InternalDcHandle> pDc = \
@@ -4861,74 +5077,68 @@ inline result<void> FillRect(const handle& dc, const RECT& rc, const handle& bru
     std::shared_ptr<winpp::detail::InternalBrushHandle> pBrush =
         winpp::detail::resolveHandle<winpp::detail::InternalBrushHandle>(brush, winpp::HandleKind::brush);
     if (!pBrush) return winpp::error(6u, "gdi::FillRect");
-    pDc->m_ctx.FillRect(rc, pBrush->m_brush.get());
-    return result<void>();
+    return pDc->m_ctx.FillRect(rc, pBrush->m_brush.get());
 }
 
-inline result<void> TextOut(const handle& dc, int x, int y, StringView GetText) {
+inline result<void> TextOut(const handle& dc, int x, int y, StringView text) {
     WINPP_GDI_DC_GUARD("gdi::TextOut");
-    pDc->m_ctx.TextOut(x, y, GetText);
-    return result<void>();
+    return pDc->m_ctx.TextOut(x, y, text);
 }
 
-inline result<void> TextRect(const handle& dc, const RECT& rc, StringView GetText, unsigned format) {
+inline result<void> TextRect(const handle& dc, const RECT& rc, StringView text, unsigned format) {
     WINPP_GDI_DC_GUARD("gdi::TextRect");
-    pDc->m_ctx.TextRect(rc, GetText, format);
-    return result<void>();
+    return pDc->m_ctx.TextRect(rc, text, format);
 }
 
 inline result<void> SetTextColor(const handle& dc, COLORREF color) {
     WINPP_GDI_DC_GUARD("gdi::SetTextColor");
-    pDc->m_ctx.SetTextColor(color);
-    return result<void>();
+    return pDc->m_ctx.SetTextColor(color);
 }
 
 inline result<void> SetBkMode(const handle& dc, int mode) {
     WINPP_GDI_DC_GUARD("gdi::SetBkMode");
-    pDc->m_ctx.SetBkMode(mode);
-    return result<void>();
+    return pDc->m_ctx.SetBkMode(mode);
 }
 
 inline result<void> SetBkColor(const handle& dc, COLORREF color) {
     WINPP_GDI_DC_GUARD("gdi::SetBkColor");
-    pDc->m_ctx.SetBkColor(color);
-    return result<void>();
+    return pDc->m_ctx.SetBkColor(color);
 }
 
 inline result<void> DrawRectangle(const handle& dc, const RECT& rc) {
     WINPP_GDI_DC_GUARD("gdi::DrawRectangle");
-    pDc->m_ctx.DrawRectangle(rc);
-    return result<void>();
+    return pDc->m_ctx.DrawRectangle(rc);
 }
 
 inline result<void> DrawLine(const handle& dc, int x1, int y1, int x2, int y2) {
     WINPP_GDI_DC_GUARD("gdi::DrawLine");
-    pDc->m_ctx.DrawLine(x1, y1, x2, y2);
-    return result<void>();
+    return pDc->m_ctx.DrawLine(x1, y1, x2, y2);
 }
 
 inline result<void> DrawEllipse(const handle& dc, const RECT& rc) {
     WINPP_GDI_DC_GUARD("gdi::DrawEllipse");
-    pDc->m_ctx.DrawEllipse(rc);
-    return result<void>();
+    return pDc->m_ctx.DrawEllipse(rc);
 }
 
 inline result<void> flush(const handle& backBuffer, int x, int y) {
     std::shared_ptr<winpp::detail::InternalBackBufferHandle> p =
         winpp::detail::resolveHandle<winpp::detail::InternalBackBufferHandle>(backBuffer, winpp::HandleKind::back_buffer);
     if (!p) return winpp::error(6u, "gdi::flush");
-    p->m_bb.flush(x, y);
-    return result<void>();
+    return p->m_bb.flush(x, y);
 }
 
 // ---------------------------------------------------------------
-// ObjectSelector（Handle 版）
+// ObjectSelector（Handle 版）：保存 dc/obj handle 保活
 // ---------------------------------------------------------------
 inline ObjectSelector::ObjectSelector(const handle& dc, const handle& obj) noexcept
-    : m_hdc(nullptr), m_old(nullptr) {
+    : m_dc(dc), m_obj(obj), m_hdc(nullptr), m_old(nullptr) {
     std::shared_ptr<winpp::detail::InternalDcHandle> pDc =
         winpp::detail::resolveHandle<winpp::detail::InternalDcHandle>(dc, winpp::HandleKind::device_context);
-    if (!pDc) return;
+    if (!pDc) {
+        m_dc = winpp::handle();
+        m_obj = winpp::handle();
+        return;
+    }
 
     HGDIOBJ raw = nullptr;
     if (obj.kind == winpp::HandleKind::pen) {
@@ -4944,13 +5154,31 @@ inline ObjectSelector::ObjectSelector(const handle& dc, const handle& obj) noexc
             winpp::detail::resolveHandle<winpp::detail::InternalFontHandle>(obj, winpp::HandleKind::font);
         if (p) raw = reinterpret_cast<HGDIOBJ>(p->m_font.get());
     }
-    if (raw == nullptr) return;
+    if (raw == nullptr) {
+        m_dc = winpp::handle();
+        m_obj = winpp::handle();
+        return;
+    }
 
     m_hdc = pDc->m_ctx.GetNative();
-    if (m_hdc != nullptr) m_old = ::SelectObject(m_hdc, raw);
+    if (m_hdc == nullptr) {
+        m_dc = winpp::handle();
+        m_obj = winpp::handle();
+        return;
+    }
+
+    const HGDIOBJ old = ::SelectObject(m_hdc, raw);
+    if (old == nullptr || old == HGDI_ERROR) {
+        m_hdc = nullptr;
+        m_dc = winpp::handle();
+        m_obj = winpp::handle();
+        return;
+    }
+    m_old = old;
 }
 
 inline ObjectSelector::~ObjectSelector() {
+    // m_dc / m_obj 的 handle 成员在析构函数体之后才释放，此时 DC 与对象仍存活。
     if (m_hdc != nullptr && m_old != nullptr) ::SelectObject(m_hdc, m_old);
 }
 
