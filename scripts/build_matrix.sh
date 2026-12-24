@@ -4,8 +4,15 @@
 #       故用直接调用编译器的方式验证同一批组合。
 set -u
 
-GXX="${GXX:-/c/Program Files/RedPanda-Cpp/mingw64/bin/g++.exe}"
-AR="${AR:-/c/Program Files/RedPanda-Cpp/mingw64/bin/ar.exe}"
+if [ -x "/d/Program Files/RedPanda-Cpp/mingw64/bin/g++.exe" ]; then
+    RPD_DEFAULT="/d/Program Files/RedPanda-Cpp/mingw64"
+elif [ -x "/c/Program Files/RedPanda-Cpp/mingw64/bin/g++.exe" ]; then
+    RPD_DEFAULT="/c/Program Files/RedPanda-Cpp/mingw64"
+else
+    RPD_DEFAULT="/d/Program Files/RedPanda-Cpp/mingw64"
+fi
+GXX="${GXX:-$RPD_DEFAULT/bin/g++.exe}"
+AR="${AR:-$RPD_DEFAULT/bin/ar.exe}"
 
 cd "$(dirname "$0")/.." || exit 1
 T=build/matrix
@@ -41,7 +48,8 @@ for STD in c++11 c++17 c++23; do
     report "MinGW $STD  header-only" $?
 
     # ---------- static ----------
-    "$GXX" $BASE -DWINPP_STATIC -c src/error.cpp -o "$T/error-$STD.o" > "$T/st-$STD.log" 2>&1 \
+    "$GXX" $BASE -DWINPP_STATIC -c src/handle_table.cpp -o "$T/handle_table-$STD.o" > "$T/st-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_STATIC -c src/error.cpp -o "$T/error-$STD.o" >> "$T/st-$STD.log" 2>&1 \
         && "$GXX" $BASE -DWINPP_STATIC -c src/string.cpp -o "$T/string-$STD.o" >> "$T/st-$STD.log" 2>&1 \
         && "$GXX" $BASE -DWINPP_STATIC -c src/fs.cpp -o "$T/fs-$STD.o" >> "$T/st-$STD.log" 2>&1 \
         && "$GXX" $BASE -DWINPP_STATIC -c src/process.cpp -o "$T/process-$STD.o" >> "$T/st-$STD.log" 2>&1 \
@@ -49,13 +57,14 @@ for STD in c++11 c++17 c++23; do
         && "$GXX" $BASE -DWINPP_STATIC -c src/env.cpp -o "$T/env-$STD.o" >> "$T/st-$STD.log" 2>&1 \
         && "$GXX" $BASE -DWINPP_STATIC -c src/time.cpp -o "$T/time-$STD.o" >> "$T/st-$STD.log" 2>&1 \
         && "$GXX" $BASE -DWINPP_STATIC -c src/clipboard.cpp -o "$T/clipboard-$STD.o" >> "$T/st-$STD.log" 2>&1 \
-        && "$AR" rcs "$T/libwinpp-$STD.a" "$T/error-$STD.o" "$T/string-$STD.o" "$T/fs-$STD.o" "$T/process-$STD.o" "$T/registry-$STD.o" "$T/env-$STD.o" "$T/time-$STD.o" "$T/clipboard-$STD.o" >> "$T/st-$STD.log" 2>&1 \
+        && "$AR" rcs "$T/libwinpp-$STD.a" "$T/handle_table-$STD.o" "$T/error-$STD.o" "$T/string-$STD.o" "$T/fs-$STD.o" "$T/process-$STD.o" "$T/registry-$STD.o" "$T/env-$STD.o" "$T/time-$STD.o" "$T/clipboard-$STD.o" >> "$T/st-$STD.log" 2>&1 \
         && "$GXX" $BASE -DWINPP_STATIC -I third_party $TESTS "$T/libwinpp-$STD.a" -o "$T/st-$STD.exe" $LIBS >> "$T/st-$STD.log" 2>&1 \
         && "./$T/st-$STD.exe" > /dev/null 2>&1
     report "MinGW $STD  static" $?
 
     # ---------- shared ----------
-    "$GXX" $BASE -DWINPP_BUILD_SHARED -c src/error.cpp -o "$T/sherror-$STD.o" > "$T/sh-$STD.log" 2>&1 \
+    "$GXX" $BASE -DWINPP_BUILD_SHARED -c src/handle_table.cpp -o "$T/shhandle_table-$STD.o" > "$T/sh-$STD.log" 2>&1 \
+        && "$GXX" $BASE -DWINPP_BUILD_SHARED -c src/error.cpp -o "$T/sherror-$STD.o" >> "$T/sh-$STD.log" 2>&1 \
         && "$GXX" $BASE -DWINPP_BUILD_SHARED -c src/string.cpp -o "$T/shstring-$STD.o" >> "$T/sh-$STD.log" 2>&1 \
         && "$GXX" $BASE -DWINPP_BUILD_SHARED -c src/fs.cpp -o "$T/shfs-$STD.o" >> "$T/sh-$STD.log" 2>&1 \
         && "$GXX" $BASE -DWINPP_BUILD_SHARED -c src/process.cpp -o "$T/shprocess-$STD.o" >> "$T/sh-$STD.log" 2>&1 \
@@ -64,7 +73,7 @@ for STD in c++11 c++17 c++23; do
         && "$GXX" $BASE -DWINPP_BUILD_SHARED -c src/time.cpp -o "$T/shtime-$STD.o" >> "$T/sh-$STD.log" 2>&1 \
         && "$GXX" $BASE -DWINPP_BUILD_SHARED -c src/clipboard.cpp -o "$T/shclipboard-$STD.o" >> "$T/sh-$STD.log" 2>&1 \
         && "$GXX" $BASE -DWINPP_BUILD_SHARED -shared -o "$T/winpp-$STD.dll" \
-            "$T/sherror-$STD.o" "$T/shstring-$STD.o" "$T/shfs-$STD.o" "$T/shprocess-$STD.o" "$T/shregistry-$STD.o" "$T/shenv-$STD.o" "$T/shtime-$STD.o" "$T/shclipboard-$STD.o" $LIBS \
+            "$T/shhandle_table-$STD.o" "$T/sherror-$STD.o" "$T/shstring-$STD.o" "$T/shfs-$STD.o" "$T/shprocess-$STD.o" "$T/shregistry-$STD.o" "$T/shenv-$STD.o" "$T/shtime-$STD.o" "$T/shclipboard-$STD.o" $LIBS \
             -Wl,--out-implib,"$T/libwinpp-$STD.dll.a" >> "$T/sh-$STD.log" 2>&1 \
         && "$GXX" $BASE -DWINPP_USE_SHARED -I third_party $TESTS "$T/libwinpp-$STD.dll.a" \
             -o "$T/sh-$STD.exe" $LIBS >> "$T/sh-$STD.log" 2>&1 \

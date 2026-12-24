@@ -54,6 +54,7 @@ if(WINPP_LIBRARY_TYPE STREQUAL "header-only")
     target_link_libraries(winpp INTERFACE winpp_compile_options)
 else()
     set(WINPP_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/handle_table.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/error.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/string.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/fs.cpp

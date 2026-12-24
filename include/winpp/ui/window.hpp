@@ -1,14 +1,15 @@
 // WinAPI++ 窗口与消息循环
 //
 // 设计要点（见 Plan0 §6.5）：
-//   - WndProc 用 GWLP_USERDATA 绑定 this，未注册的消息走 DefWindowProcW。
-//   - 消息处理器用运行时 unordered_map 注册（M0 决策 Q3）。
-//   - GUI 层全部头文件内联，三形态行为一致，不需要导出符号。
+//   - WndProc 用 GWLP_USERDATA 绑定内部 window 对象，未注册的消息走 DefWindowProcW。
+//   - 消息处理器用运行时 unordered_map 注册；回调第一个参数为窗口 Handle。
+//   - 对外工厂返回统一 Handle（HandleKind::window），业务操作由 ui 命名空间自由函数完成。
 #pragma once
 
 #include <winpp/compat/config.hpp>
 #include <winpp/compat/shims.hpp>
 #include <winpp/core/error.hpp>
+#include <winpp/core/handle.hpp>
 #include <winpp/core/result.hpp>
 #include <winpp/core/string.hpp>
 
@@ -36,18 +37,23 @@ struct WindowOptions {
     bool          center = true;
 };
 
+// 消息处理器：第一个参数是窗口 Handle（HandleKind::window）。
+typedef std::function<LRESULT(winpp::handle, UINT, WPARAM, LPARAM)> handler;
+
+// 内部窗口实现类；对外请使用 window::create() 返回的 Handle 与 ui 命名空间自由函数。
 class window {
 public:
-    typedef std::function<LRESULT(window&, UINT, WPARAM, LPARAM)> handler;
+    typedef ::winpp::ui::handler handler;
 
-    window() noexcept : m_hWnd(nullptr) {}
+    window() noexcept : m_hWnd(nullptr), m_selfHandleID(0) {}
     window(window&& other) noexcept;
     window& operator=(window&& other) noexcept;
     window(const window&) = delete;
     window& operator=(const window&) = delete;
     ~window();
 
-    static result<window> create(const WindowOptions& opts);
+    // 创建窗口，返回统一句柄（HandleKind::window）。
+    WINPP_NODISCARD static result<handle> create(const WindowOptions& opts);
 
     bool IsValid() const noexcept;
     HWND GetNative() const noexcept { return m_hWnd; }
@@ -69,6 +75,7 @@ private:
     LRESULT dispatch(UINT msg, WPARAM wp, LPARAM lp);
 
     HWND m_hWnd;
+    unsigned long long m_selfHandleID;
     std::unordered_map<UINT, handler> m_mapHandlers;
 };
 

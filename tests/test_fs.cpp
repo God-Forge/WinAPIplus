@@ -10,7 +10,7 @@ WINPP_TEST_CASE("文件：写入再读回（UTF-8 中文）") {
         auto f = winpp::fs::open(path, winpp::fs::access::write);
         WINPP_CHECK(static_cast<bool>(f));
         if (f) {
-            auto w = f.value().write("你好，WinAPI++");
+            auto w = winpp::fs::write(f.value(), "你好，WinAPI++");
             WINPP_CHECK(static_cast<bool>(w));
         }
     }
@@ -19,11 +19,11 @@ WINPP_TEST_CASE("文件：写入再读回（UTF-8 中文）") {
         auto f = winpp::fs::open(path, winpp::fs::access::read);
         WINPP_CHECK(static_cast<bool>(f));
         if (f) {
-            auto GetText = f.value().ReadText();
+            auto GetText = winpp::fs::ReadText(f.value());
             WINPP_CHECK(static_cast<bool>(GetText));
             if (GetText) WINPP_CHECK_EQ(GetText.value(), std::string("你好，WinAPI++"));
 
-            auto sz = f.value().GetSize();
+            auto sz = winpp::fs::GetSize(f.value());
             WINPP_CHECK(static_cast<bool>(sz));
             if (sz) WINPP_CHECK(sz.value() > 0);
         }

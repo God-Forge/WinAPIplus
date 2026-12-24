@@ -1,8 +1,10 @@
 # WinAPI++ API 参考
 
-> 版本：v0.5 · 对应设计文档：Plan0 v1.1 · 最后更新：2026-12-06（已同步「大驼峰 + 匈牙利式」命名）
+> 版本：v0.6 · 对应设计文档：Plan0 v1.1 · 最后更新：2026-12-24（统一 Handle 架构）
 >
 > 本文档只描述**已实现并通过测试**的接口。规划中的接口见 Plan0 §11 里程碑。
+>
+> **统一 Handle**：所有长生命周期资源通过 `winpp::handle`（`HandleID` + `kind`）标识并用内部句柄表管理（RAII、引用计数、复用池、类型核对）；业务操作由各命名空间自由函数完成。
 >
 > 需要逐函数的参数、返回值、作用与源码位置时，见 [docs/API.md](docs/API.md)（逐函数参考）。
 >
@@ -361,390 +363,53 @@ winpp::WideString ws("你好");
 
 ---
 
+### 3.6 统一 Handle 机制
+
+对外资源统一用 `winpp::handle`（别名 `winpp::Handle`）表示，它是一个只有两个公开字段的结构体：
+
+```cpp
+struct handle {
+    unsigned long long HandleID;  // 表内唯一编号，0 表示无效
+    HandleKind         kind;      // 资源类别（file/process/registry/window/...）
+};
+```
+
+- 无业务成员函数；所有操作由命名空间自由函数完成（`fs::ReadText(h)`、`ui::SetTitle(h, ...)`、`gdi::TextOut(h, ...)` 等）。
+- 真实资源在内部句柄表的 `InternalXXHandle` 中；`HandleID` 指向表项，`kind` 指定实际类型，查表时核对表项真实 kind。
+- 拷贝共享同一资源（引用计数）；最后一个副本析构时释放资源并回收槽位。`winpp::close(h)` 提前放弃当前引用，`winpp::IsValid(h)` 检查有效性。
+- 内部表按 kind 维护复用池；`HandleID = (generation << 32) | (slot + 1)`，槽位复用递增 generation，保证存活 Handle 的 ID 唯一、旧 Handle 失效。
+- 工厂函数返回 `result<handle>`，失败返回 `error`；无效或类型不符的操作返回错误码 6。
+
 ## 4. 文件系统（`winpp::fs`）
 
-### 4.1 `access`
-
-```cpp
-enum class access {
-    read,        // GENERIC_READ,     OPEN_EXISTING（必须存在）
-    write,       // GENERIC_WRITE,    CREATE_ALWAYS（不存在则创建、存在则截断）
-    read_write   // GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS
-};
-```
-
-### 4.2 `file`
-
-```cpp
-class WINPP_API file {
-public:
-    file() noexcept;
-    explicit file(HANDLE h) noexcept;
-
-    file(file&&) noexcept;
-    file& operator=(file&&) noexcept;
-    file(const file&) = delete;
-    file& operator=(const file&) = delete;
-
-    bool   IsValid() const noexcept;
-    HANDLE GetNative() const noexcept;
-    void   close() noexcept;
-
-    WINPP_NODISCARD result<std::string>                ReadText() const;
-    WINPP_NODISCARD result<std::vector<unsigned char>> ReadAll() const;
-    WINPP_NODISCARD result<void>                       write(StringView data);
-    WINPP_NODISCARD result<unsigned long long>         GetSize() const;
-};
-```
-
-| 方法 | 说明 |
-| --- | --- |
-| `ReadText()` | 读全部内容为 UTF-8；自动识别 UTF-8 / UTF-16 LE / UTF-16 BE BOM |
-| `ReadAll()` | 读全部内容为原始字节 |
-| `write(data)` | 从当前文件位置写入 UTF-8 字节 |
-| `GetSize()` | 文件大小（字节） |
-
-### 4.3 `open`
-
-```cpp
-WINPP_NODISCARD WINPP_API result<file> open(StringView path, access acc);
-```
-
-```cpp
-auto f = winpp::fs::open("config.json", winpp::fs::access::read);
-if (!f) {
-    std::printf("打开失败：%s\n", f.error().message().c_str());
-    return;
-}
-auto text = f.value().ReadText();
-if (text) std::printf("%s", text.value().c_str());
-```
-
-> 注意：`file` 对象在作用域内会持有句柄，**删除文件前必须先让它析构或 `close()`**，否则 `DeleteFileW` 会失败（共享模式未包含 `FILE_SHARE_DELETE`）。
-
-### 4.4 路径工具
-
-```cpp
-WINPP_NODISCARD WINPP_API std::string join(StringView a, StringView b);
-WINPP_NODISCARD WINPP_API result<std::string> GetFullPath(StringView p);
-WINPP_NODISCARD WINPP_API bool exists(StringView p);
-WINPP_NODISCARD WINPP_API result<void> remove(StringView p);
-WINPP_NODISCARD WINPP_API result<std::string> GetKnownFolder(int csidl);
-```
-
-| 函数 | 说明 |
-| --- | --- |
-| `join(a, b)` | 拼接路径并补反斜杠；`b` 为绝对路径时直接返回 `b` |
-| `GetFullPath(p)` | 展开为绝对路径（`GetFullPathNameW`） |
-| `exists(p)` | 文件或目录是否存在 |
-| `remove(p)` | 删除文件（`DeleteFileW`） |
-| `GetKnownFolder(csidl)` | 取系统已知文件夹，如 `0x001a`（`CSIDL_APPDATA`） |
-
-```cpp
-winpp::fs::join("C:\\a", "b");       // "C:\\a\\b"
-winpp::fs::join("C:\\a", "D:\\b");   // "D:\\b"
-
-auto appdata = winpp::fs::GetKnownFolder(0x001a);  // CSIDL_APPDATA
-```
-
----
+- `fs::open(StringView path, access acc)` → `result<handle>`（`HandleKind::file`）。
+- 文件句柄自由函数：`fs::ReadText(h)`、`fs::ReadAll(h)`、`fs::write(h, data)`、`fs::GetSize(h)`、`fs::GetNative(h)`。
+- 路径工具不变：`fs::join`、`fs::GetFullPath`、`fs::exists`、`fs::remove`、`fs::GetKnownFolder`。
+- `access` 仍为 `read` / `write` / `read_write`。
 
 ## 5. 进程（`winpp::sys`）
 
-### 5.1 `ProcessOptions`
-
-```cpp
-struct ProcessOptions {
-    StringView command_line;     // 完整命令行（含程序名）
-    StringView working_dir;      // 空表示继承当前目录
-    bool        capture_stdout = false;
-    bool        capture_stderr = false;
-};
-```
-
-### 5.2 `ProcessResult`
-
-```cpp
-struct ProcessResult {
-    unsigned long exit_code = 0;
-    std::string   out;   // 仅 capture_stdout 时有效
-    std::string   err;   // 仅 capture_stderr 时有效
-};
-```
-
-### 5.3 `run`
-
-```cpp
-WINPP_NODISCARD WINPP_API result<ProcessResult> run(const ProcessOptions& opts);
-```
-
-同步执行命令并等待结束；内部用两个线程分别读 stdout/stderr，避免管道互相阻塞。
-
-```cpp
-winpp::sys::ProcessOptions opts;
-opts.command_line   = "cmd /c echo hello";
-opts.capture_stdout = true;
-
-auto r = winpp::sys::run(opts);
-if (r) {
-    std::printf("退出码 %lu，输出：%s\n", r.value().exit_code, r.value().out.c_str());
-}
-```
-
-### 5.4 `process`
-
-```cpp
-class WINPP_API process {
-public:
-    process() noexcept;
-    process(process&&) noexcept;
-    process& operator=(process&&) noexcept;
-    process(const process&) = delete;
-    process& operator=(const process&) = delete;
-    ~process();
-
-    WINPP_NODISCARD static result<process> spawn(const ProcessOptions& opts);
-
-    bool   IsValid() const noexcept;
-    HANDLE GetNative() const noexcept;
-
-    WINPP_NODISCARD result<unsigned long> wait() noexcept;
-    void kill(unsigned long exit_code = 1) noexcept;
-
-    const std::string& GetCapturedStdout() const noexcept;
-    const std::string& GetCapturedStderr() const noexcept;
-};
-```
-
-```cpp
-auto p = winpp::sys::process::spawn(opts);
-if (p) {
-    auto code = p.value().wait();
-    if (code) std::printf("退出码 %lu\n", code.value());
-}
-```
-
-> `spawn` 目前**不支持**捕获输出：`capture_stdout` / `capture_stderr` 只对 `run()` 生效。
-
----
+- `sys::run(opts)` → `result<ProcessResult>`（同步执行，值对象，不进句柄表）。
+- `sys::process::spawn(opts)` → `result<handle>`（`HandleKind::process`）。
+- 进程句柄自由函数：`sys::wait(h)`、`sys::kill(h, exit_code)`、`sys::GetCapturedStdout(h)`、`sys::GetCapturedStderr(h)`、`sys::GetNative(h)`。
+- `ProcessOptions` / `ProcessResult` 字段保持不变（`command_line`、`working_dir`、`capture_stdout`、`capture_stderr` / `exit_code`、`out`、`err`）。
 
 ## 6. 界面（`winpp::ui`）
 
-> GUI 层全部头文件内联，三种分发形态行为一致，不产生导出符号。
-
-### 6.1 `WindowOptions`
-
-```cpp
-struct WindowOptions {
-    StringView   title;
-    int           width  = 800;
-    int           height = 600;
-    unsigned long style  = WS_OVERLAPPEDWINDOW;
-    bool          center = true;
-};
-```
-
-### 6.2 `window`
-
-```cpp
-class window {
-public:
-    typedef std::function<LRESULT(window&, UINT, WPARAM, LPARAM)> handler;
-
-    window() noexcept;
-    window(window&&) noexcept;
-    window& operator=(window&&) noexcept;
-    window(const window&) = delete;
-    window& operator=(const window&) = delete;
-    ~window();
-
-    static result<window> create(const WindowOptions& opts);
-
-    bool IsValid() const noexcept;
-    HWND GetNative() const noexcept;
-
-    void show(int cmd = SW_SHOW) noexcept;
-    void hide() noexcept;
-    void close() noexcept;
-    void SetTitle(StringView title);
-
-    void on(UINT msg, handler h);
-    void off(UINT msg);
-
-    int run();
-};
-```
-
-| 方法 | 说明 |
-| --- | --- |
-| `create(opts)` | 注册窗口类（进程内首次）并创建窗口 |
-| `IsValid()` | 窗口是否仍然有效 |
-| `GetNative()` | 取 `HWND` |
-| `show` / `hide` / `close` | 显示、隐藏、投递 `WM_CLOSE` |
-| `SetTitle` | 设置标题（UTF-8 入参） |
-| `on(msg, h)` | 注册消息处理器；未注册的消息走 `DefWindowProcW` |
-| `off(msg)` | 注销处理器 |
-| `run()` | 局部消息循环，收到 `WM_QUIT` 返回 |
-
-```cpp
-winpp::ui::WindowOptions opts;
-opts.title = "示例窗口";
-opts.width = 640;
-opts.height = 480;
-
-auto w = winpp::ui::window::create(opts);
-if (!w) return 1;
-
-w.value().on(WM_CLOSE, [](winpp::ui::window& self, UINT, WPARAM, LPARAM) -> LRESULT {
-    ::DestroyWindow(self.GetNative());
-    return 0;
-});
-
-w.value().show();
-return w.value().run();
-```
-
-### 6.3 `MessageLoop`
-
-```cpp
-int MessageLoop();
-```
-
-全局消息循环，不绑定具体窗口。
-
-### 6.4 DPI
-
-```cpp
-void EnableDpiAwareness();
-unsigned int GetWindowDpi(HWND hwnd);
-```
-
-- `EnableDpiAwareness()`：优先 `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)`，失败降级为 `SetProcessDPIAware`。
-- `GetWindowDpi(hwnd)`：`GetDpiForWindow`，老系统回退到设备上下文，默认 96。
-
-### 6.5 控件
-
-```cpp
-class control {
-public:
-    bool IsValid() const noexcept;
-    HWND GetNative() const noexcept;
-
-    void SetText(StringView GetText);
-    std::string GetText() const;
-    void SetEnabled(bool on);
-    void show(int cmd = SW_SHOW);
-    void hide() noexcept;
-};
-
-class button : public control {
-public:
-    static result<button> create(HWND parent, StringView GetText, int id,
-                                 int x, int y, int w, int h);
-};
-
-class edit : public control {
-public:
-    static result<edit> create(HWND parent, StringView GetText, int id,
-                               int x, int y, int w, int h);
-};
-
-class ListBox : public control {
-public:
-    static result<ListBox> create(HWND parent, int id, int x, int y, int w, int h);
-
-    void        AddItem(StringView GetText);
-    int         GetCount() const;
-    std::string GetItem(int index) const;
-    int         GetSelection() const;
-    void        SetSelection(int index);
-};
-```
-
-```cpp
-auto btn = winpp::ui::button::create(w.value().GetNative(), "点我", 1001, 10, 10, 120, 32);
-auto ed  = winpp::ui::edit::create(w.value().GetNative(), "初始内容", 1002, 10, 60, 200, 28);
-auto lb  = winpp::ui::ListBox::create(w.value().GetNative(), 1003, 10, 100, 160, 120);
-
-lb.value().AddItem("第一项");
-```
-
-> 控件没有事件回调封装：按钮点击需在窗口的 `WM_COMMAND` 处理器里按 `id` 分发。
-
-### 6.6 `ShowMessageBox`
-
-```cpp
-int ShowMessageBox(HWND owner, StringView GetText, StringView caption,
-                unsigned int type = MB_OK | MB_ICONINFORMATION);
-```
-
-返回值语义与 `MessageBoxW` 一致（`IDOK` / `IDCANCEL` / `IDYES` 等）。
-
-### 6.7 `TrayIcon`
-
-```cpp
-class TrayIcon {
-public:
-    TrayIcon() noexcept;
-    ~TrayIcon();
-
-    TrayIcon(const TrayIcon&) = delete;
-    TrayIcon& operator=(const TrayIcon&) = delete;
-
-    result<void> add(HWND owner, unsigned int id, StringView tooltip, HICON icon = nullptr);
-    void remove();
-    void SetTooltip(StringView tooltip);
-
-    bool IsAdded() const noexcept;
-};
-```
-
-> 托盘依赖 Shell 环境；无桌面会话下 `add()` 会返回错误。回调消息固定为 `WM_APP + 1`。
-
----
+- `ui::window::create(opts)` → `result<handle>`（`HandleKind::window`）；`button::create` / `edit::create` / `ListBox::create(parentHandle, ...)` 返回 `result<handle>`，`parent` 为窗口 Handle。
+- 消息处理器：`std::function<LRESULT(winpp::handle, UINT, WPARAM, LPARAM)>`，由 `ui::on(h, msg, fn)` / `ui::off(h, msg)` 注册和注销。
+- 窗口操作：`ui::show(h)` / `hide(h)` / `close(h)` / `SetTitle(h, ...)` / `run(h)` / `GetNative(h)`。
+- 控件操作：`ui::SetText` / `GetText` / `SetEnabled` / `show` / `hide` / `GetNative`；ListBox 专用 `AddItem` / `GetCount` / `GetItem` / `GetSelection` / `SetSelection`。
+- `ui::TrayIcon::create(ownerHandle, id, tooltip, icon)` → `result<handle>`；`RemoveTrayIcon` / `SetTrayTooltip` / `IsTrayIconAdded`。
+- `ui::EnableDpiAwareness()`、`GetWindowDpi(HWND)`，以及窗口重载 `GetWindowDpi(handle)`；`MessageLoop()`；`ShowMessageBox(HWND, ...)`；剪贴板 `GetClipboardText` / `SetClipboardText` 不变。
 
 ## 7. 系统工具（`winpp::sys` / `winpp::ui` / `winpp::com`）
 
 ### 7.1 注册表（`sys::key`）
 
-```cpp
-class key {
-public:
-    key() noexcept;
-    explicit key(HKEY h) noexcept;
-    key(key&&) noexcept;
-    key& operator=(key&&) noexcept;
-    key(const key&) = delete;
-    key& operator=(const key&) = delete;
-    ~key();
-
-    bool IsValid() const noexcept;
-    HKEY GetNative() const noexcept;
-
-    static result<key> open(HKEY root, StringView subkey, unsigned long access = KEY_READ);
-    static result<key> create(HKEY root, StringView subkey, unsigned long access = KEY_WRITE);
-
-    WINPP_NODISCARD result<std::string>   GetString(StringView name) const;
-    WINPP_NODISCARD result<unsigned long> GetDword(StringView name) const;
-
-    WINPP_NODISCARD result<void> SetString(StringView name, StringView value);
-    WINPP_NODISCARD result<void> SetDword(StringView name, unsigned long value);
-
-    WINPP_NODISCARD result<void> RemoveValue(StringView name);
-    WINPP_NODISCARD result<void> RemoveSubkey(StringView subkey);
-    WINPP_NODISCARD result<void> RemoveTree(StringView subkey);
-};
-```
-
-```cpp
-auto k = winpp::sys::key::create(HKEY_CURRENT_USER, "Software\\MyApp", KEY_ALL_ACCESS);
-if (k) {
-    k.value().SetString("Name", "演示");
-    auto v = k.value().GetString("Name");
-}
-```
-
-> 部分受限进程只能读注册表，写操作会返回 `ERROR_ACCESS_DENIED`（错误码 5）。
+- `sys::key::open(root, subkey, access = KEY_READ)` / `sys::key::create(root, subkey, access = KEY_WRITE)` 返回 `result<handle>`（`HandleKind::registry`）。
+- 注册表句柄自由函数：`GetString` / `GetDword` / `SetString` / `SetDword` / `RemoveValue` / `RemoveSubkey` / `RemoveTree` / `GetKeyNative`，均以 `const handle&` 为第一参数。
+- 环境变量与时间接口未变（见下节及 `docs/API.md`）。
 
 ### 7.2 环境变量
 
@@ -834,125 +499,11 @@ winpp::com::uninitialize();
 
 ## 8. GDI 绘制（`winpp::gdi`）
 
-### 8.1 `DeviceContext`
-
-```cpp
-class DeviceContext {
-public:
-    DeviceContext() noexcept;
-    explicit DeviceContext(HDC h) noexcept;
-    DeviceContext(DeviceContext&&) noexcept;
-    DeviceContext& operator=(DeviceContext&&) noexcept;
-    DeviceContext(const DeviceContext&) = delete;
-    ~DeviceContext();
-
-    bool IsValid() const noexcept;
-    HDC  GetNative() const noexcept;
-
-    static DeviceContext borrow(HDC h) noexcept;                 // 借用外部 DC，析构不释放
-    static result<DeviceContext> FromWindow(HWND hwnd);         // GetDC / ReleaseDC
-    static result<DeviceContext> CreateCompatible(HDC src);     // CreateCompatibleDC / DeleteDC
-
-    void release() noexcept;
-
-    void FillRect(const RECT& rc, HBRUSH brush) noexcept;
-    void TextOut(int x, int y, StringView GetText);
-    void TextRect(const RECT& rc, StringView GetText, unsigned format = DT_LEFT);
-    void SetTextColor(COLORREF color) noexcept;
-    void SetBkMode(int mode) noexcept;
-    void SetBkColor(COLORREF color) noexcept;
-    void DrawRectangle(const RECT& rc) noexcept;
-    void DrawLine(int x1, int y1, int x2, int y2) noexcept;
-    void DrawEllipse(const RECT& rc) noexcept;
-};
-```
-
-| 工厂 | 说明 |
-| --- | --- |
-| `borrow(h)` | 借用，不负责释放（如 `BeginPaint` 的 DC） |
-| `FromWindow(hwnd)` | 窗口 DC，析构时 `ReleaseDC`；`hwnd` 为 `nullptr` 表示屏幕 DC |
-| `CreateCompatible(src)` | 内存 DC，析构时 `DeleteDC` |
-
-### 8.2 画笔 / 画刷 / 字体
-
-```cpp
-typedef BasicHandle<pen_traits>   pen;
-typedef BasicHandle<brush_traits> brush;
-typedef BasicHandle<font_traits>  font;
-
-WINPP_NODISCARD result<pen>   MakePen(COLORREF color, int width = 1, int style = PS_SOLID);
-WINPP_NODISCARD result<brush> MakeSolidBrush(COLORREF color);
-WINPP_NODISCARD result<font>  MakeFont(StringView face, int height,
-                                          int weight = FW_NORMAL);
-```
-
-```cpp
-auto brush = winpp::gdi::MakeSolidBrush(RGB(0, 120, 215));
-auto pen   = winpp::gdi::MakePen(RGB(255, 0, 0), 2);
-auto font  = winpp::gdi::MakeFont("Segoe UI", 24);
-```
-
-### 8.3 `ObjectSelector`
-
-```cpp
-class ObjectSelector {
-public:
-    ObjectSelector(HDC hdc, HGDIOBJ obj) noexcept;
-    ~ObjectSelector();       // 自动恢复原对象
-    HGDIOBJ GetOld() const noexcept;
-};
-```
-
-```cpp
-{
-    winpp::gdi::ObjectSelector sel(hdc, font.value().get());
-    // 此作用域内使用该字体绘制
-}
-// 退出后自动恢复原字体
-```
-
-### 8.4 双缓冲 `BackBuffer`
-
-```cpp
-class BackBuffer {
-public:
-    static result<BackBuffer> create(HDC target, int width, int height);
-
-    bool IsValid() const noexcept;
-    HDC  GetNative() const noexcept;
-
-    void flush(int x = 0, int y = 0) noexcept;
-};
-```
-
-```cpp
-w.value().on(WM_PAINT, [](winpp::ui::window& self, UINT, WPARAM, LPARAM) -> LRESULT {
-    PAINTSTRUCT ps;
-    HDC hdc = ::BeginPaint(self.GetNative(), &ps);
-
-    RECT rc;
-    ::GetClientRect(self.GetNative(), &rc);
-
-    auto bb = winpp::gdi::BackBuffer::create(hdc, rc.right, rc.bottom);
-    if (bb) {
-        auto mem = winpp::gdi::DeviceContext::borrow(bb.value().GetNative());
-
-        auto bg = winpp::gdi::MakeSolidBrush(RGB(32, 32, 32));
-        if (bg) mem.FillRect(rc, bg.value().get());
-
-        mem.SetTextColor(RGB(240, 240, 240));
-        mem.SetBkMode(TRANSPARENT);
-        mem.TextOut(10, 10, "hello");
-
-        bb.value().flush();
-    }
-
-    ::EndPaint(self.GetNative(), &ps);
-    return 0;
-});
-```
-
----
+- 工厂返回 `result<handle>`：`DeviceContext::borrow(HDC)`、`DeviceContext::FromWindow(HWND)`、`DeviceContext::CreateCompatible(HDC)`（`device_context`）；`BackBuffer::create(HDC, w, h)`（`back_buffer`）；`MakePen` / `MakeSolidBrush` / `MakeFont`（`pen` / `brush` / `font`）。
+- 绘制/状态操作自由函数（均核对 Handle.kind）：`FillRect(dc, rc, brushHandle)`、`TextOut`、`TextRect`、`SetTextColor`、`SetBkMode`、`SetBkColor`、`DrawRectangle`、`DrawLine`、`DrawEllipse`、`flush(backBuffer, x, y)`。
+- 原生句柄：`GetDc(dcOrBackBuffer)` → `result<HDC>`；`GetObject(penOrBrushOrFont)` → `result<HGDIOBJ>`。
+- `gdi::ObjectSelector(dcHandle, objHandle)` 析构时自动恢复原对象；`GetOld()` 返回旧 `HGDIOBJ`。
+- COM 仍是独立的带类型智能指针 `com::ComPtr<T>`，不进入句柄表。
 
 ## 9. 兼容层（`winpp::compat`）
 
@@ -1026,6 +577,7 @@ cmake -S . -B build -DWINPP_LIBRARY_TYPE=static    # header-only | static | shar
 
 | 版本 | 日期 | 变更 |
 | --- | --- | --- |
+| v0.6 | 2026-12-24 | 统一 Handle 机制：句柄表 / RAII / 复用池 / 类型核对，工厂返回 result<handle>，操作改为命名空间自由函数 |
 | v0.4 | 2026-11-07 | 新增 §8 GDI：DeviceContext / pen / brush / font / ObjectSelector / BackBuffer |
 | v0.3 | 2026-11-06 | 新增 §7 系统工具：注册表 / 环境变量 / 时间 / 剪贴板 / COM |
 | v0.2 | 2026-11-06 | 新增 §6 界面：window / MessageLoop / DPI / 控件 / ShowMessageBox / TrayIcon |

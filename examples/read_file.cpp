@@ -1,4 +1,4 @@
-// M2 示例：读取文件并打印
+// M2 示例：读取文件并打印（统一 Handle API）
 #include <winpp/winpp.hpp>
 
 #include <cstdio>
@@ -15,7 +15,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    auto GetText = f.value().ReadText();
+    auto GetText = winpp::fs::ReadText(f.value());
     if (!GetText) {
         std::printf("读取失败：%s\n", GetText.error().message().c_str());
         return 1;

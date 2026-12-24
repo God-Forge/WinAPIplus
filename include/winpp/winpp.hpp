@@ -28,6 +28,7 @@
 #include <winpp/ui/dialog.hpp>
 #include <winpp/ui/tray.hpp>
 #include <winpp/ui/clipboard.hpp>
+#include <winpp/ui/ops.hpp>
 
 #include <winpp/gdi/dc.hpp>
 #include <winpp/gdi/objects.hpp>

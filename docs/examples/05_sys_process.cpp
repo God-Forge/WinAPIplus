@@ -19,27 +19,23 @@ static void printResult(const winpp::result<winpp::sys::ProcessResult>& r) {
 int main() {
     ::SetConsoleOutputCP(CP_UTF8);
 
-    // ---- sys::run：同步执行 + 捕获 stdout ----
     winpp::sys::ProcessOptions opts;
     opts.command_line = "cmd /c echo hello";
-    opts.working_dir = "";              // 空 = 继承当前目录
+    opts.working_dir = "";
     opts.capture_stdout = true;
     opts.capture_stderr = false;
     printResult(winpp::sys::run(opts));
 
-    // ---- sys::run：捕获 stderr ----
     opts = winpp::sys::ProcessOptions();
     opts.command_line = "cmd /c echo oops 1>&2";
     opts.capture_stdout = false;
     opts.capture_stderr = true;
     printResult(winpp::sys::run(opts));
 
-    // ---- sys::run：退出码 ----
     opts = winpp::sys::ProcessOptions();
     opts.command_line = "cmd /c exit 3";
     printResult(winpp::sys::run(opts));
 
-    // ---- process::spawn：异步启动后 wait() ----
     winpp::sys::ProcessOptions spawnOpts;
     spawnOpts.command_line = "cmd /c exit 7";
     auto p = winpp::sys::process::spawn(spawnOpts);
@@ -47,17 +43,19 @@ int main() {
         std::printf("spawn failed: %s\n", p.error().message().c_str());
         return 1;
     }
+    auto ph = winpp::sys::GetNative(p.value());
     std::printf("spawned: IsValid=%d GetNative=%p\n",
-                p.value().IsValid() ? 1 : 0,
-                static_cast<void*>(p.value().GetNative()));
-    auto code = p.value().wait();
+                winpp::IsValid(p.value()) ? 1 : 0,
+                ph ? static_cast<void*>(ph.value()) : nullptr);
+    auto code = winpp::sys::wait(p.value());
     if (code) std::printf("wait exit code=%lu\n", code.value());
-    // Spawn 不捕获输出（capture_* 只对 run() 生效），这里两个字符串为空
-    std::printf("captured stdout=[%s] stderr=[%s]\n",
-                p.value().GetCapturedStdout().c_str(),
-                p.value().GetCapturedStderr().c_str());
 
-    // ---- process::kill：终止长任务进程 ----
+    auto coutRes = winpp::sys::GetCapturedStdout(p.value());
+    auto cerrRes = winpp::sys::GetCapturedStderr(p.value());
+    std::printf("captured stdout=[%s] stderr=[%s]\n",
+                coutRes ? coutRes.value().c_str() : "",
+                cerrRes ? cerrRes.value().c_str() : "");
+
     winpp::sys::ProcessOptions longOpts;
     longOpts.command_line = "cmd /c ping -n 30 127.0.0.1 >nul";
     auto q = winpp::sys::process::spawn(longOpts);
@@ -65,8 +63,9 @@ int main() {
         std::printf("spawn(long) failed: %s\n", q.error().message().c_str());
         return 1;
     }
-    q.value().kill(42);                // 强制终止，退出码 42
-    auto killed = q.value().wait();
+    auto kr = winpp::sys::kill(q.value(), 42);
+    std::printf("kill ok=%d\n", kr ? 1 : 0);
+    auto killed = winpp::sys::wait(q.value());
     if (killed) std::printf("killed process exit code=%lu\n", killed.value());
     return 0;
 }

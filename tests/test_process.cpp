@@ -42,8 +42,9 @@ WINPP_TEST_CASE("进程：spawn 后 wait") {
     auto p = winpp::sys::process::spawn(opts);
     WINPP_CHECK(static_cast<bool>(p));
     if (p) {
-        WINPP_CHECK(p.value().IsValid());
-        auto code = p.value().wait();
+        WINPP_CHECK(winpp::IsValid(p.value()));
+        WINPP_CHECK(p.value().kind == winpp::HandleKind::process);
+        auto code = winpp::sys::wait(p.value());
         WINPP_CHECK(static_cast<bool>(code));
         if (code) WINPP_CHECK_EQ(code.value(), 0u);
     }

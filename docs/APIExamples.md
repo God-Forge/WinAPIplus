@@ -1,8 +1,8 @@
 # WinAPI++ API 示例索引（`docs/examples/`）
 
-> 配套逐函数参考：[API.md](API.md) · 示例源码目录：`docs/examples/` · 最后更新：2026-12-24 · 对应提交 `90cc423`
+> 配套逐函数参考：[API.md](API.md) · 示例源码目录：`docs/examples/` · 最后更新：2026-12-24
 >
-> 示例统一按当前命名规范编写：**单单词标识符小写、多词大驼峰**（如 `result` / `ReadText`），字段名与源码一致。
+> 示例统一使用**统一 Handle API**：工厂返回 `result<handle>`，具体操作通过各命名空间自由函数完成；命名规范为单单词小写、多词大驼峰。
 
 ---
 
@@ -102,9 +102,9 @@ WINPP_TRY ok=10, failure code=87
 - **位置**：[docs/examples/04_fs_file_path.cpp](examples/04_fs_file_path.cpp)
 - **演示**：
   - `fs::open` 的三种模式：`access::write`（创建/截断）、`access::read`（只读）、`access::read_write`（创建/保留）；
-  - `file`：`IsValid()`、`GetNative()`、`write()`、`close()`、`ReadText()`、`ReadAll()`、`GetSize()`；
-  - `join()`、`GetFullPath()`、`exists()`、`remove()`、`GetKnownFolder()`。
-- **看点**：`ReadText()` 会把文件指针推到末尾；随后的 `ReadAll()` 前用 `SetFilePointer(file.GetNative(), 0, nullptr, FILE_BEGIN)` 回到开头（`GetNative()` 逃生通道）。
+  - 文件句柄（`HandleKind::file`）自由函数：`fs::write`、`fs::GetSize`、`fs::ReadText`、`fs::ReadAll`、`fs::GetNative`，以及 `winpp::close` / `winpp::IsValid`；
+  - 路径工具：`fs::join`、`fs::GetFullPath`、`fs::exists`、`fs::remove`、`fs::GetKnownFolder`。
+- **看点**：`fs::ReadText` 会把文件指针推到末尾；随后的 `fs::ReadAll` 前用 `fs::GetNative` 拿到的 HANDLE 调用 `SetFilePointer` 回到开头。
 - **副作用**：在当前工作目录写 `WinAPI++DocsExample.txt`，结束前 `remove()` 删除。
 
 ### 05 · `05_sys_process.cpp` — 进程
@@ -113,7 +113,7 @@ WINPP_TRY ok=10, failure code=87
 - **演示**：
   - `ProcessOptions`（`command_line`、`working_dir`、`capture_stdout`、`capture_stderr`）与 `ProcessResult`（`exit_code`、`out`、`err`）；
   - `sys::run`：捕获 stdout、捕获 stderr、退出码；
-  - `sys::process::spawn`、`wait()`、`kill()`、`IsValid()`、`GetNative()`、`GetCapturedStdout()`、`GetCapturedStderr()`。
+  - `sys::process::spawn` 返回进程 Handle，随后用自由函数 `sys::wait`、`sys::kill`、`sys::GetNative`、`sys::GetCapturedStdout`、`sys::GetCapturedStderr` 操作。
 - **看点**：`spawn` 不捕获输出（`capture_*` 仅对 `run` 生效）；`kill(42)` 后 `wait()` 返回 42。
 - **注意**：捕获的是原始字节，示例只打印 ASCII 输出；`cmd` 输出中文需自行按 `CP_OEMCP` 转码。
 
@@ -121,10 +121,10 @@ WINPP_TRY ok=10, failure code=87
 
 - **位置**：[docs/examples/06_sys_registry.cpp](examples/06_sys_registry.cpp)
 - **演示**：
-  - `sys::key::create` / `key::open`；
-  - `SetString` / `GetString`、`SetDword` / `GetDword`、`RemoveValue`；
-  - `RemoveSubkey`（删空子键）与 `RemoveTree`（递归删子键树）；
-  - `IsValid()`、`GetNative()`。
+  - `sys::key::create` / `sys::key::open` 返回注册表 Handle；
+  - 句柄自由函数：`sys::SetString` / `sys::GetString`、`sys::SetDword` / `sys::GetDword`、`sys::RemoveValue`；
+  - `sys::RemoveSubkey`（删空子键）与 `sys::RemoveTree`（递归删子键树）；
+  - `winpp::IsValid` 与 `sys::GetKeyNative`。
 - **看点**：测试键为 `HKCU\Software\WinAPI++DocsExample`，示例结束时用 `RemoveTree` 清理整个测试键；**只写 HKCU**。
 - **运行条件**：需要写 `HKEY_CURRENT_USER\Software` 的权限。受限沙箱可能返回「拒绝访问」（`code=5`），请在普通终端运行。
 
@@ -140,11 +140,11 @@ WINPP_TRY ok=10, failure code=87
 
 - **位置**：[docs/examples/08_ui_window_controls.cpp](examples/08_ui_window_controls.cpp)
 - **演示**：
-  - `EnableDpiAwareness()`、`WindowOptions`、`window::create`、`IsValid()`、`GetNative()`、`SetTitle()`、`show()` / `hide()`、`close()`、`run()`；
-  - `on()` / `off()` 注册与注销消息处理器（`WM_TIMER` 自动关闭窗口）；
-  - `button::create` / `edit::create` / `ListBox::create`；
-  - `control`：`SetText` / `GetText` / `SetEnabled` / `show` / `hide` / `IsValid` / `GetNative`；
-  - `ListBox`：`AddItem` / `GetCount` / `GetItem` / `SetSelection` / `GetSelection`；
+  - `EnableDpiAwareness()`、`WindowOptions`、返回窗口 Handle 的 `ui::window::create`；窗口操作 `ui::SetTitle`、`ui::show` / `ui::hide`、`ui::close`、`ui::run`、`ui::GetNative`、`winpp::IsValid`；
+  - `ui::on` / `ui::off` 注册与注销消息处理器（回调收到 `winpp::handle`，`WM_TIMER` 自动关闭窗口）；
+  - `button::create` / `edit::create` / `ListBox::create`（父窗口参数为 Handle，返回 result<handle>）；
+  - 控件 Handle 自由函数：`ui::SetText` / `ui::GetText` / `ui::SetEnabled` / `ui::show` / `ui::hide` / `ui::GetNative`；
+  - ListBox Handle 自由函数：`ui::AddItem` / `ui::GetCount` / `ui::GetItem` / `ui::SetSelection` / `ui::GetSelection`；
   - `ShowMessageBox`（仅 `--messagebox` 参数时调用）。
 - **运行**：窗口显示约 2 秒后通过 `WM_TIMER` → `close()` 自动关闭。
 - **交互示例**：`./build/08_ui_window_controls.exe --messagebox` 会先弹模态消息框，需要手动点掉。
@@ -154,7 +154,7 @@ WINPP_TRY ok=10, failure code=87
 - **位置**：[docs/examples/09_ui_dpi_tray_clipboard.cpp](examples/09_ui_dpi_tray_clipboard.cpp)
 - **演示**：
   - `EnableDpiAwareness()`、`GetWindowDpi()`（桌面与隐藏窗口）；
-  - `TrayIcon`：`add()`、`IsAdded()`、`SetTooltip()`、`remove()`（示例添加后立即移除）；
+  - `TrayIcon::create(ownerHandle, ...)` 返回托盘 Handle，随后 `ui::IsTrayIconAdded` / `ui::SetTrayTooltip` / `ui::RemoveTrayIcon`（示例添加后立即移除）；
   - `ui::GetClipboardText` / `ui::SetClipboardText`。
 - **运行**：默认只**读取**剪贴板文本。传 `--set-clipboard` 才会调用 `SetClipboardText` 写入示例文本，读回后恢复原文本（若原剪贴板没有文本则不恢复）。
 - **注意**：托盘图标需要交互式桌面（Explorer）；没有 Explorer 的受限环境里 `add()` 会返回错误（示例会打印错误并继续）。
@@ -163,10 +163,10 @@ WINPP_TRY ok=10, failure code=87
 
 - **位置**：[docs/examples/10_gdi_draw.cpp](examples/10_gdi_draw.cpp)
 - **演示**：
-  - `DeviceContext`：`borrow()`、`FromWindow()`、`CreateCompatible()`、`IsValid()`、`GetNative()`、`release()`；
-  - 绘制：`FillRect()`、`TextOut()`、`TextRect()`、`SetTextColor()`、`SetBkMode()`、`SetBkColor()`、`DrawRectangle()`、`DrawLine()`、`DrawEllipse()`；
-  - `BackBuffer`：`create()`、`flush()`、`GetNative()`；
-  - GDI 对象：`MakePen()`、`MakeSolidBrush()`、`MakeFont()`、`ObjectSelector`、`GetOld()`。
+  - `DeviceContext` 工厂（返回 result<handle>）：`borrow`、`FromWindow`、`CreateCompatible`；查询 `gdi::GetDc`、`winpp::IsValid`、`winpp::close`；
+  - 绘制自由函数：`gdi::FillRect`、`gdi::TextOut`、`gdi::TextRect`、`gdi::SetTextColor`、`gdi::SetBkMode`、`gdi::SetBkColor`、`gdi::DrawRectangle`、`gdi::DrawLine`、`gdi::DrawEllipse`；
+  - `BackBuffer`：`create()` 返回 result<handle>，`gdi::flush(handle)`、`gdi::GetDc(handle)`；
+  - GDI 对象：`MakePen()`、`MakeSolidBrush()`、`MakeFont()` 返回 result<handle>，`ObjectSelector(dcHandle, objHandle)`、`GetOld()`、`gdi::GetObject`。
 - **看点**：`WM_PAINT` 中用 `BeginPaint` 的 HDC 创建 `BackBuffer`，借内存 DC 绘制，`flush()` 一次性 `BitBlt` 回目标 DC，避免闪烁。
 - **运行**：窗口显示约 1.5 秒后自动关闭。
 
@@ -202,18 +202,18 @@ WINPP_TRY ok=10, failure code=87
 | §3.1–3.3 | fs | `access`、`file`、`open` | 04 |
 | §3.4 | fs | `join`、`GetFullPath`、`exists`、`remove`、`GetKnownFolder` | 04 |
 | §4 | sys | `ProcessOptions`、`ProcessResult`、`run`、`process::spawn` / `wait` / `kill` | 05 |
-| §5.1 | sys | `key::create` / `open`、`GetString` / `GetDword` / `SetString` / `SetDword`、`RemoveValue` / `RemoveSubkey` / `RemoveTree` | 06 |
+| §5.1 | sys | `key::create` / `open`（返回 result<handle>）、`GetString` / `GetDword` / `SetString` / `SetDword`、`RemoveValue` / `RemoveSubkey` / `RemoveTree` | 06 |
 | §5.2 | sys | `GetEnv`、`SetEnv`、`UnsetEnv`、`ExpandEnv` | 07 |
 | §5.3 | sys | `SystemTime`、`NowLocal`、`NowUtc`、`NowUnixMillis`、`FormatTime` | 07 |
-| §6.1–6.2 | ui | `WindowOptions`、`window::create` / `show` / `hide` / `close` / `SetTitle` / `on` / `off` / `run` | 08 |
+| §6.1–6.2 | ui | `WindowOptions`、`window::create`（result<handle>）与自由函数 `show` / `hide` / `close` / `SetTitle` / `on` / `off` / `run` | 08 |
 | §6.3 | ui | `MessageLoop` | 12 |
 | §6.4 | ui | `control`、`button`、`edit`、`ListBox` | 08 |
 | §6.5 | ui | `ShowMessageBox` | 08（`--messagebox`） |
 | §6.6 | ui | `EnableDpiAwareness`、`GetWindowDpi` | 09 |
-| §6.7 | ui | `TrayIcon::add` / `remove` / `SetTooltip` / `IsAdded` | 09 |
+| §6.7 | ui | `TrayIcon::create`、`RemoveTrayIcon` / `SetTrayTooltip` / `IsTrayIconAdded` | 09 |
 | §6.8 | ui | `GetClipboardText`、`SetClipboardText` | 09（写剪贴板需 `--set-clipboard`） |
-| §7.1 | gdi | `DeviceContext`（`borrow` / `FromWindow` / `CreateCompatible` / `release` / 绘制方法） | 10 |
-| §7.2 | gdi | `BackBuffer`（`create` / `flush` / `GetNative`） | 10 |
+| §7.1 | gdi | `DeviceContext` 工厂（`borrow` / `FromWindow` / `CreateCompatible`）与 `GetDc` / 绘制自由函数 | 10 |
+| §7.2 | gdi | `BackBuffer`（`create` 返回 Handle、`flush`、`GetDc`） | 10 |
 | §7.3 | gdi | `MakePen`、`MakeSolidBrush`、`MakeFont`、`ObjectSelector`、`GetOld` | 10 |
 | §8 | com | `initialize`、`uninitialize`、`create`、`ComPtr`（`get` / `put` / `reset` / `detach` / 移动 / `operator->` / `operator bool`） | 11 |
 

@@ -23,30 +23,29 @@ typedef winpp::PenHandle   pen;
 typedef winpp::BrushHandle brush;
 typedef winpp::FontHandle  font;
 
-WINPP_NODISCARD result<pen>   MakePen(COLORREF color, int width = 1, int style = PS_SOLID);
-WINPP_NODISCARD result<brush> MakeSolidBrush(COLORREF color);
-WINPP_NODISCARD result<font>  MakeFont(StringView face, int height,
-                                          int weight = FW_NORMAL);
+// 工厂返回统一句柄：HandleKind::pen / brush / font。
+WINPP_NODISCARD result<handle> MakePen(COLORREF color, int width = 1, int style = PS_SOLID);
+WINPP_NODISCARD result<handle> MakeSolidBrush(COLORREF color);
+WINPP_NODISCARD result<handle> MakeFont(StringView face, int height,
+                                         int weight = FW_NORMAL);
 
-// 把 GDI 对象选进 DC，析构时自动恢复原对象
+// 取 GDI 对象原生句柄（pen / brush / font）
+WINPP_NODISCARD result<HGDIOBJ> GetObject(const handle& h);
+
+// 把 GDI 对象选进 DC，析构时自动恢复原对象。参数均为 Handle。
 class ObjectSelector {
 public:
-    ObjectSelector(HDC hdc, HGDIOBJ obj) noexcept : hdc_(hdc), old_(nullptr) {
-        if (hdc_ != nullptr) old_ = ::SelectObject(hdc_, obj);
-    }
-
-    ~ObjectSelector() {
-        if (hdc_ != nullptr && old_ != nullptr) ::SelectObject(hdc_, old_);
-    }
+    ObjectSelector(const handle& dc, const handle& obj) noexcept;
+    ~ObjectSelector();
 
     ObjectSelector(const ObjectSelector&) = delete;
     ObjectSelector& operator=(const ObjectSelector&) = delete;
 
-    HGDIOBJ GetOld() const noexcept { return old_; }
+    HGDIOBJ GetOld() const noexcept { return m_old; }
 
 private:
-    HDC     hdc_;
-    HGDIOBJ old_;
+    HDC     m_hdc;
+    HGDIOBJ m_old;
 };
 
 }  // namespace gdi

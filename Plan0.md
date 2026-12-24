@@ -583,6 +583,19 @@ C++20 及以上还可以写成 `run({.command_line = "git status", .capture_stdo
 
 ---
 
+### 6.7 统一 Handle 机制（2026-12-24 架构调整）
+
+为了让所有 Win32 资源共享统一的句柄抽象，同时保持 RAII 与类型安全，项目在原有 `BasicHandle<Traits>` 之上增加统一 Handle 层：
+
+- **`winpp::handle`（别名 `Handle`）**：只含 `unsigned long long HandleID` 和 `HandleKind kind` 两个公开字段；不暴露业务方法。
+- **内部句柄表**：真实资源对象由 `InternalXXHandle`（`InternalFileHandle`、`InternalProcessHandle`、`InternalRegistryHandle`、`InternalWindowHandle`、`InternalButtonHandle`、`InternalEditHandle`、`InternalListBoxHandle`、`InternalTrayIconHandle`、`InternalDcHandle`、`InternalPenHandle`、`InternalBrushHandle`、`InternalFontHandle`、`InternalBackBufferHandle`）持有；所有表项放在同一张表。
+- **类型核对**：`Handle.kind` 指明资源类别；查表时核对表项真实 kind，再转换到对应的 `InternalXXHandle`；非法或过期句柄返回错误码 6。
+- **RAII**：`handle` 拷贝采用引用计数共享同一资源，最后一个副本析构时释放资源并归还槽位；`winpp::close(h)` 可提前放弃当前引用，`winpp::IsValid(h)` 检查有效性。
+- **复用池与唯一 ID**：内部表按 `HandleKind` 维护空闲槽位池；`HandleID = (generation << 32) | (slot + 1)`，槽位复用时 generation 递增，保证所有存活句柄 ID 唯一且旧句柄失效。
+- **接口形态**：工厂函数（`fs::open`、`sys::process::spawn`、`sys::key::open/create`、`ui::window::create`、`ui::button::create`、`ui::edit::create`、`ui::ListBox::create`、`ui::TrayIcon::create`、`gdi::DeviceContext::FromWindow/CreateCompatible/borrow`、`gdi::BackBuffer::create`、`gdi::MakePen/MakeSolidBrush/MakeFont` 等）统一返回 `result<handle>`；具体操作改为各命名空间自由函数（`fs::ReadText(h)`、`sys::wait(h)`、`ui::SetTitle(h, ...)`、`gdi::TextOut(h, ...)` 等），第一参数为 `const handle&`。
+- **种类**：`HandleKind` 覆盖 file、process、thread、registry、window、button、edit、list_box、tray_icon、device_context、pen、brush、font、back_buffer，并预留 event、mutex、semaphore、module、service。
+- **保留**：原具体类（`fs::file`、`ui::window` 等）作为内部实现留在头文件中；`BasicHandle<Traits>` 保留为底层 Win32 句柄轻量 RAII；COM 的 `ComPtr<T>` 保持原样（带类型引用计数智能指针，不进入句柄表）。
+
 ## 7. 命名与风格约定
 
 **命名风格：大驼峰 + 匈牙利式**（对齐 Win32 / MFC 传统习惯）。

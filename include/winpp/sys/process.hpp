@@ -46,7 +46,8 @@ public:
     ~process();
 
     // 异步启动（不等待）。capture_stdout/stderr 仅对 run() 生效。
-    WINPP_NODISCARD static result<process> spawn(const ProcessOptions& opts);
+    // 返回统一句柄：Handle.kind == HandleKind::process。
+    WINPP_NODISCARD static result<handle> spawn(const ProcessOptions& opts);
 
     bool   IsValid() const noexcept;
     HANDLE GetNative() const noexcept;
@@ -66,6 +67,13 @@ private:
     std::string m_strOut;
     std::string m_strErr;
 };
+
+// ---- 进程句柄操作（自由函数；第一参数为 HandleKind::process 的 handle）----
+WINPP_NODISCARD WINPP_API result<unsigned long> wait(const handle& p);
+WINPP_NODISCARD WINPP_API result<void> kill(const handle& p, unsigned long exit_code = 1);
+WINPP_NODISCARD WINPP_API result<std::string> GetCapturedStdout(const handle& p);
+WINPP_NODISCARD WINPP_API result<std::string> GetCapturedStderr(const handle& p);
+WINPP_NODISCARD WINPP_API result<HANDLE> GetNative(const handle& p);
 
 }  // namespace sys
 }  // namespace winpp

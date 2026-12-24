@@ -9,6 +9,7 @@
 WINPP_TEST_CASE("注册表：读取已知键") {
     auto k = winpp::sys::key::open(HKEY_CURRENT_USER, "Software", KEY_READ);
     WINPP_CHECK(static_cast<bool>(k));
+    if (k) WINPP_CHECK(winpp::IsValid(k.value()));
 }
 
 WINPP_TEST_CASE("注册表：写入、读取、删除（受限环境自动跳过）") {
@@ -21,22 +22,22 @@ WINPP_TEST_CASE("注册表：写入、读取、删除（受限环境自动跳过
         return;
     }
 
-    WINPP_CHECK(static_cast<bool>(k.value().SetString("Name", "值")));
+    WINPP_CHECK(static_cast<bool>(winpp::sys::SetString(k.value(), "Name", "值")));
 
-    auto get = k.value().GetString("Name");
+    auto get = winpp::sys::GetString(k.value(), "Name");
     WINPP_CHECK(static_cast<bool>(get));
     if (get) WINPP_CHECK_EQ(get.value(), std::string("值"));
 
-    WINPP_CHECK(static_cast<bool>(k.value().SetDword("Count", 42)));
-    auto gd = k.value().GetDword("Count");
+    WINPP_CHECK(static_cast<bool>(winpp::sys::SetDword(k.value(), "Count", 42)));
+    auto gd = winpp::sys::GetDword(k.value(), "Count");
     WINPP_CHECK(static_cast<bool>(gd));
     if (gd) WINPP_CHECK_EQ(gd.value(), 42u);
 
-    k = winpp::sys::key();
+    winpp::close(k.value());
 
     auto parent = winpp::sys::key::open(HKEY_CURRENT_USER, "Software\\WinAPPTests", KEY_ALL_ACCESS);
     if (parent) {
-        WINPP_CHECK(static_cast<bool>(parent.value().RemoveTree("UnitTest")));
+        WINPP_CHECK(static_cast<bool>(winpp::sys::RemoveTree(parent.value(), "UnitTest")));
     }
 }
 

@@ -29,8 +29,11 @@ WINPP_TEST_CASE("窗口：创建与销毁") {
     auto w = winpp::ui::window::create(make_opts());
     WINPP_CHECK(static_cast<bool>(w));
     if (!w) return;
-    WINPP_CHECK(w.value().IsValid());
-    WINPP_CHECK(w.value().GetNative() != nullptr);
+    WINPP_CHECK(winpp::IsValid(w.value()));
+    WINPP_CHECK(w.value().kind == winpp::HandleKind::window);
+    auto hwnd = winpp::ui::GetNative(w.value());
+    WINPP_CHECK(static_cast<bool>(hwnd));
+    if (hwnd) WINPP_CHECK(hwnd.value() != nullptr);
 }
 
 WINPP_TEST_CASE("窗口：设置标题") {
@@ -39,12 +42,16 @@ WINPP_TEST_CASE("窗口：设置标题") {
         WINPP_CHECK(false);
         return;
     }
-    w.value().SetTitle("新标题");
+    WINPP_CHECK(static_cast<bool>(winpp::ui::SetTitle(w.value(), "新标题")));
 
-    wchar_t buf[64];
-    ::ZeroMemory(buf, sizeof(buf));
-    ::GetWindowTextW(w.value().GetNative(), buf, 64);
-    WINPP_CHECK(std::wstring(buf) == L"新标题");
+    auto hwnd = winpp::ui::GetNative(w.value());
+    WINPP_CHECK(static_cast<bool>(hwnd));
+    if (hwnd) {
+        wchar_t buf[64];
+        ::ZeroMemory(buf, sizeof(buf));
+        ::GetWindowTextW(hwnd.value(), buf, 64);
+        WINPP_CHECK(std::wstring(buf) == L"新标题");
+    }
 }
 
 WINPP_TEST_CASE("窗口：WM_CLOSE 处理器被调用") {
@@ -55,12 +62,15 @@ WINPP_TEST_CASE("窗口：WM_CLOSE 处理器被调用") {
     }
 
     int called = 0;
-    w.value().on(WM_CLOSE, [&called](winpp::ui::window&, UINT, WPARAM, LPARAM) -> LRESULT {
+    auto hr = winpp::ui::on(w.value(), WM_CLOSE, [&called](winpp::handle, UINT, WPARAM, LPARAM) -> LRESULT {
         ++called;
         return 0;
     });
+    WINPP_CHECK(static_cast<bool>(hr));
 
-    ::PostMessageW(w.value().GetNative(), WM_CLOSE, 0, 0);
+    auto hwnd = winpp::ui::GetNative(w.value());
+    WINPP_CHECK(static_cast<bool>(hwnd));
+    if (hwnd) ::PostMessageW(hwnd.value(), WM_CLOSE, 0, 0);
     pump_messages();
 
     WINPP_CHECK_EQ(called, 1);
@@ -74,13 +84,16 @@ WINPP_TEST_CASE("窗口：off 后处理器不再触发") {
     }
 
     int called = 0;
-    w.value().on(WM_CLOSE, [&called](winpp::ui::window&, UINT, WPARAM, LPARAM) -> LRESULT {
+    auto hr = winpp::ui::on(w.value(), WM_CLOSE, [&called](winpp::handle, UINT, WPARAM, LPARAM) -> LRESULT {
         ++called;
         return 0;
     });
-    w.value().off(WM_CLOSE);
+    WINPP_CHECK(static_cast<bool>(hr));
+    WINPP_CHECK(static_cast<bool>(winpp::ui::off(w.value(), WM_CLOSE)));
 
-    ::PostMessageW(w.value().GetNative(), WM_CLOSE, 0, 0);
+    auto hwnd = winpp::ui::GetNative(w.value());
+    WINPP_CHECK(static_cast<bool>(hwnd));
+    if (hwnd) ::PostMessageW(hwnd.value(), WM_CLOSE, 0, 0);
     pump_messages();
 
     WINPP_CHECK_EQ(called, 0);
@@ -93,15 +106,20 @@ WINPP_TEST_CASE("控件：按钮创建与文本") {
         return;
     }
 
-    auto b = winpp::ui::button::create(w.value().GetNative(), "点我", 1001, 10, 10, 120, 32);
+    auto b = winpp::ui::button::create(w.value(), "点我", 1001, 10, 10, 120, 32);
     WINPP_CHECK(static_cast<bool>(b));
     if (!b) return;
 
-    WINPP_CHECK(b.value().IsValid());
-    WINPP_CHECK_EQ(b.value().GetText(), std::string("点我"));
+    WINPP_CHECK(winpp::IsValid(b.value()));
+    WINPP_CHECK(b.value().kind == winpp::HandleKind::button);
+    auto t1 = winpp::ui::GetText(b.value());
+    WINPP_CHECK(static_cast<bool>(t1));
+    if (t1) WINPP_CHECK_EQ(t1.value(), std::string("点我"));
 
-    b.value().SetText("改过了");
-    WINPP_CHECK_EQ(b.value().GetText(), std::string("改过了"));
+    WINPP_CHECK(static_cast<bool>(winpp::ui::SetText(b.value(), "改过了")));
+    auto t2 = winpp::ui::GetText(b.value());
+    WINPP_CHECK(static_cast<bool>(t2));
+    if (t2) WINPP_CHECK_EQ(t2.value(), std::string("改过了"));
 }
 
 WINPP_TEST_CASE("控件：编辑框文本") {
@@ -111,11 +129,13 @@ WINPP_TEST_CASE("控件：编辑框文本") {
         return;
     }
 
-    auto e = winpp::ui::edit::create(w.value().GetNative(), "初始内容", 1002, 10, 60, 200, 28);
+    auto e = winpp::ui::edit::create(w.value(), "初始内容", 1002, 10, 60, 200, 28);
     WINPP_CHECK(static_cast<bool>(e));
     if (!e) return;
 
-    WINPP_CHECK_EQ(e.value().GetText(), std::string("初始内容"));
+    auto t = winpp::ui::GetText(e.value());
+    WINPP_CHECK(static_cast<bool>(t));
+    if (t) WINPP_CHECK_EQ(t.value(), std::string("初始内容"));
 }
 
 WINPP_TEST_CASE("控件：列表框增项与读取") {
@@ -125,16 +145,23 @@ WINPP_TEST_CASE("控件：列表框增项与读取") {
         return;
     }
 
-    auto lb = winpp::ui::ListBox::create(w.value().GetNative(), 1003, 10, 10, 160, 120);
+    auto lb = winpp::ui::ListBox::create(w.value(), 1003, 10, 10, 160, 120);
     WINPP_CHECK(static_cast<bool>(lb));
     if (!lb) return;
 
-    lb.value().AddItem("第一项");
-    lb.value().AddItem("第二项");
+    WINPP_CHECK(static_cast<bool>(winpp::ui::AddItem(lb.value(), "第一项")));
+    WINPP_CHECK(static_cast<bool>(winpp::ui::AddItem(lb.value(), "第二项")));
 
-    WINPP_CHECK_EQ(lb.value().GetCount(), 2);
-    WINPP_CHECK_EQ(lb.value().GetItem(0), std::string("第一项"));
-    WINPP_CHECK_EQ(lb.value().GetItem(1), std::string("第二项"));
+    auto cnt = winpp::ui::GetCount(lb.value());
+    WINPP_CHECK(static_cast<bool>(cnt));
+    if (cnt) WINPP_CHECK_EQ(cnt.value(), 2);
+
+    auto i0 = winpp::ui::GetItem(lb.value(), 0);
+    auto i1 = winpp::ui::GetItem(lb.value(), 1);
+    WINPP_CHECK(static_cast<bool>(i0));
+    WINPP_CHECK(static_cast<bool>(i1));
+    if (i0) WINPP_CHECK_EQ(i0.value(), std::string("第一项"));
+    if (i1) WINPP_CHECK_EQ(i1.value(), std::string("第二项"));
 }
 
 WINPP_TEST_CASE("DPI：窗口 DPI 可读取") {
@@ -143,6 +170,7 @@ WINPP_TEST_CASE("DPI：窗口 DPI 可读取") {
         WINPP_CHECK(false);
         return;
     }
-    const unsigned int dpi = winpp::ui::GetWindowDpi(w.value().GetNative());
-    WINPP_CHECK(dpi >= 96u);
+    auto dpi = winpp::ui::GetWindowDpi(w.value());
+    WINPP_CHECK(static_cast<bool>(dpi));
+    if (dpi) WINPP_CHECK(dpi.value() >= 96u);
 }

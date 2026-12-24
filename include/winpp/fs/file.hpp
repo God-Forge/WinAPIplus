@@ -63,7 +63,15 @@ private:
 };
 
 // 打开文件。write 模式使用 CREATE_ALWAYS（不存在则创建、存在则截断）。
-WINPP_NODISCARD WINPP_API result<file> open(StringView path, access acc);
+// 返回统一句柄：Handle.kind == HandleKind::file。
+WINPP_NODISCARD WINPP_API result<handle> open(StringView path, access acc);
+
+// ---- 文件句柄操作（自由函数；第一参数为 HandleKind::file 的 handle）----
+WINPP_NODISCARD WINPP_API result<std::string> ReadText(const handle& h);
+WINPP_NODISCARD WINPP_API result<std::vector<unsigned char> > ReadAll(const handle& h);
+WINPP_NODISCARD WINPP_API result<void> write(const handle& h, StringView data);
+WINPP_NODISCARD WINPP_API result<unsigned long long> GetSize(const handle& h);
+WINPP_NODISCARD WINPP_API result<HANDLE> GetNative(const handle& h);
 
 }  // namespace fs
 }  // namespace winpp

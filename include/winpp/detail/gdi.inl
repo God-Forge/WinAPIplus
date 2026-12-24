@@ -11,7 +11,35 @@
 #endif
 #include <windows.h>
 
+#include <memory>
+#include <utility>
+
 namespace winpp {
+namespace detail {
+
+struct InternalDcHandle : InternalHandleBase {
+    winpp::gdi::DeviceContext m_ctx;
+    explicit InternalDcHandle(winpp::gdi::DeviceContext&& d) : m_ctx(std::move(d)) {}
+};
+struct InternalBackBufferHandle : InternalHandleBase {
+    winpp::gdi::BackBuffer m_bb;
+    explicit InternalBackBufferHandle(winpp::gdi::BackBuffer&& b) : m_bb(std::move(b)) {}
+};
+struct InternalPenHandle : InternalHandleBase {
+    winpp::gdi::pen m_pen;
+    explicit InternalPenHandle(winpp::gdi::pen&& p) : m_pen(std::move(p)) {}
+};
+struct InternalBrushHandle : InternalHandleBase {
+    winpp::gdi::brush m_brush;
+    explicit InternalBrushHandle(winpp::gdi::brush&& b) : m_brush(std::move(b)) {}
+};
+struct InternalFontHandle : InternalHandleBase {
+    winpp::gdi::font m_font;
+    explicit InternalFontHandle(winpp::gdi::font&& f) : m_font(std::move(f)) {}
+};
+
+}  // namespace detail
+
 namespace gdi {
 
 // ---------------------------------------------------------------
@@ -55,14 +83,16 @@ inline void DeviceContext::release() noexcept {
     m_bOwns = false;
 }
 
-inline DeviceContext DeviceContext::borrow(HDC h) noexcept {
+inline result<handle> DeviceContext::borrow(HDC h) {
+    if (h == nullptr) return winpp::error(87u, "DeviceContext::borrow");
     DeviceContext d;
     d.m_hDc = h;
     d.m_bOwns = false;
-    return d;
+    return winpp::detail::makeHandle<winpp::detail::InternalDcHandle>(
+        winpp::HandleKind::device_context, std::move(d));
 }
 
-inline result<DeviceContext> DeviceContext::FromWindow(HWND hwnd) {
+inline result<handle> DeviceContext::FromWindow(HWND hwnd) {
     const HDC h = ::GetDC(hwnd);
     if (h == nullptr) return winpp::CaptureLastError("GetDC");
 
@@ -70,17 +100,19 @@ inline result<DeviceContext> DeviceContext::FromWindow(HWND hwnd) {
     d.m_hDc = h;
     d.m_hOwner = hwnd;
     d.m_bOwns = true;
-    return d;
+    return winpp::detail::makeHandle<winpp::detail::InternalDcHandle>(
+        winpp::HandleKind::device_context, std::move(d));
 }
 
-inline result<DeviceContext> DeviceContext::CreateCompatible(HDC src) {
+inline result<handle> DeviceContext::CreateCompatible(HDC src) {
     const HDC h = ::CreateCompatibleDC(src);
     if (h == nullptr) return winpp::CaptureLastError("CreateCompatibleDC");
 
     DeviceContext d;
     d.m_hDc = h;
     d.m_bOwns = true;
-    return d;
+    return winpp::detail::makeHandle<winpp::detail::InternalDcHandle>(
+        winpp::HandleKind::device_context, std::move(d));
 }
 
 inline void DeviceContext::FillRect(const RECT& rc, HBRUSH brush) noexcept {
@@ -181,7 +213,7 @@ inline void BackBuffer::destroy() noexcept {
     m_nHeight = 0;
 }
 
-inline result<BackBuffer> BackBuffer::create(HDC target, int width, int height) {
+inline result<handle> BackBuffer::create(HDC target, int width, int height) {
     if (target == nullptr || width <= 0 || height <= 0) {
         return winpp::error(87u, "BackBuffer::create");  // ERROR_INVALID_PARAMETER
     }
@@ -204,7 +236,8 @@ inline result<BackBuffer> BackBuffer::create(HDC target, int width, int height) 
     bb.m_hTarget = target;
     bb.m_nWidth = width;
     bb.m_nHeight = height;
-    return bb;
+    return winpp::detail::makeHandle<winpp::detail::InternalBackBufferHandle>(
+        winpp::HandleKind::back_buffer, std::move(bb));
 }
 
 inline void BackBuffer::flush(int x, int y) noexcept {
@@ -215,27 +248,176 @@ inline void BackBuffer::flush(int x, int y) noexcept {
 // ---------------------------------------------------------------
 // GDI 对象工厂
 // ---------------------------------------------------------------
-inline result<pen> MakePen(COLORREF color, int width, int style) {
+inline result<handle> MakePen(COLORREF color, int width, int style) {
     const HPEN h = ::CreatePen(style, width, color);
     if (h == nullptr) return winpp::CaptureLastError("CreatePen");
-    return pen(h);
+    return winpp::detail::makeHandle<winpp::detail::InternalPenHandle>(
+        winpp::HandleKind::pen, pen(h));
 }
 
-inline result<brush> MakeSolidBrush(COLORREF color) {
+inline result<handle> MakeSolidBrush(COLORREF color) {
     const HBRUSH h = ::CreateSolidBrush(color);
     if (h == nullptr) return winpp::CaptureLastError("CreateSolidBrush");
-    return brush(h);
+    return winpp::detail::makeHandle<winpp::detail::InternalBrushHandle>(
+        winpp::HandleKind::brush, brush(h));
 }
 
-inline result<font> MakeFont(StringView face, int height, int weight) {
+inline result<handle> MakeFont(StringView face, int height, int weight) {
     const winpp::WideString wface(face);
     const HFONT h = ::CreateFontW(
         height, 0, 0, 0, weight, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
         CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, wface.c_str());
     if (h == nullptr) return winpp::CaptureLastError("CreateFontW");
-    return font(h);
+    return winpp::detail::makeHandle<winpp::detail::InternalFontHandle>(
+        winpp::HandleKind::font, font(h));
 }
+
+inline result<HGDIOBJ> GetObject(const handle& h) {
+    if (h.kind == winpp::HandleKind::pen) {
+        std::shared_ptr<winpp::detail::InternalPenHandle> p =
+            winpp::detail::resolveHandle<winpp::detail::InternalPenHandle>(h, winpp::HandleKind::pen);
+        if (!p) return winpp::error(6u, "gdi::GetObject");
+        return reinterpret_cast<HGDIOBJ>(p->m_pen.get());
+    }
+    if (h.kind == winpp::HandleKind::brush) {
+        std::shared_ptr<winpp::detail::InternalBrushHandle> p =
+            winpp::detail::resolveHandle<winpp::detail::InternalBrushHandle>(h, winpp::HandleKind::brush);
+        if (!p) return winpp::error(6u, "gdi::GetObject");
+        return reinterpret_cast<HGDIOBJ>(p->m_brush.get());
+    }
+    if (h.kind == winpp::HandleKind::font) {
+        std::shared_ptr<winpp::detail::InternalFontHandle> p =
+            winpp::detail::resolveHandle<winpp::detail::InternalFontHandle>(h, winpp::HandleKind::font);
+        if (!p) return winpp::error(6u, "gdi::GetObject");
+        return reinterpret_cast<HGDIOBJ>(p->m_font.get());
+    }
+    return winpp::error(6u, "gdi::GetObject");
+}
+
+inline result<HDC> GetDc(const handle& h) {
+    if (h.kind == winpp::HandleKind::device_context) {
+        std::shared_ptr<winpp::detail::InternalDcHandle> p =
+            winpp::detail::resolveHandle<winpp::detail::InternalDcHandle>(h, winpp::HandleKind::device_context);
+        if (!p) return winpp::error(6u, "gdi::GetDc");
+        return p->m_ctx.GetNative();
+    }
+    if (h.kind == winpp::HandleKind::back_buffer) {
+        std::shared_ptr<winpp::detail::InternalBackBufferHandle> p =
+            winpp::detail::resolveHandle<winpp::detail::InternalBackBufferHandle>(h, winpp::HandleKind::back_buffer);
+        if (!p) return winpp::error(6u, "gdi::GetDc");
+        return p->m_bb.GetNative();
+    }
+    return winpp::error(6u, "gdi::GetDc");
+}
+
+// ---------------------------------------------------------------
+// Handle 绘制操作
+// ---------------------------------------------------------------
+#define WINPP_GDI_DC_GUARD(name) \
+    std::shared_ptr<winpp::detail::InternalDcHandle> pDc = \
+        winpp::detail::resolveHandle<winpp::detail::InternalDcHandle>(dc, winpp::HandleKind::device_context); \
+    if (!pDc) return winpp::error(6u, name)
+
+inline result<void> FillRect(const handle& dc, const RECT& rc, const handle& brush) {
+    WINPP_GDI_DC_GUARD("gdi::FillRect");
+    std::shared_ptr<winpp::detail::InternalBrushHandle> pBrush =
+        winpp::detail::resolveHandle<winpp::detail::InternalBrushHandle>(brush, winpp::HandleKind::brush);
+    if (!pBrush) return winpp::error(6u, "gdi::FillRect");
+    pDc->m_ctx.FillRect(rc, pBrush->m_brush.get());
+    return result<void>();
+}
+
+inline result<void> TextOut(const handle& dc, int x, int y, StringView GetText) {
+    WINPP_GDI_DC_GUARD("gdi::TextOut");
+    pDc->m_ctx.TextOut(x, y, GetText);
+    return result<void>();
+}
+
+inline result<void> TextRect(const handle& dc, const RECT& rc, StringView GetText, unsigned format) {
+    WINPP_GDI_DC_GUARD("gdi::TextRect");
+    pDc->m_ctx.TextRect(rc, GetText, format);
+    return result<void>();
+}
+
+inline result<void> SetTextColor(const handle& dc, COLORREF color) {
+    WINPP_GDI_DC_GUARD("gdi::SetTextColor");
+    pDc->m_ctx.SetTextColor(color);
+    return result<void>();
+}
+
+inline result<void> SetBkMode(const handle& dc, int mode) {
+    WINPP_GDI_DC_GUARD("gdi::SetBkMode");
+    pDc->m_ctx.SetBkMode(mode);
+    return result<void>();
+}
+
+inline result<void> SetBkColor(const handle& dc, COLORREF color) {
+    WINPP_GDI_DC_GUARD("gdi::SetBkColor");
+    pDc->m_ctx.SetBkColor(color);
+    return result<void>();
+}
+
+inline result<void> DrawRectangle(const handle& dc, const RECT& rc) {
+    WINPP_GDI_DC_GUARD("gdi::DrawRectangle");
+    pDc->m_ctx.DrawRectangle(rc);
+    return result<void>();
+}
+
+inline result<void> DrawLine(const handle& dc, int x1, int y1, int x2, int y2) {
+    WINPP_GDI_DC_GUARD("gdi::DrawLine");
+    pDc->m_ctx.DrawLine(x1, y1, x2, y2);
+    return result<void>();
+}
+
+inline result<void> DrawEllipse(const handle& dc, const RECT& rc) {
+    WINPP_GDI_DC_GUARD("gdi::DrawEllipse");
+    pDc->m_ctx.DrawEllipse(rc);
+    return result<void>();
+}
+
+inline result<void> flush(const handle& backBuffer, int x, int y) {
+    std::shared_ptr<winpp::detail::InternalBackBufferHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalBackBufferHandle>(backBuffer, winpp::HandleKind::back_buffer);
+    if (!p) return winpp::error(6u, "gdi::flush");
+    p->m_bb.flush(x, y);
+    return result<void>();
+}
+
+// ---------------------------------------------------------------
+// ObjectSelector（Handle 版）
+// ---------------------------------------------------------------
+inline ObjectSelector::ObjectSelector(const handle& dc, const handle& obj) noexcept
+    : m_hdc(nullptr), m_old(nullptr) {
+    std::shared_ptr<winpp::detail::InternalDcHandle> pDc =
+        winpp::detail::resolveHandle<winpp::detail::InternalDcHandle>(dc, winpp::HandleKind::device_context);
+    if (!pDc) return;
+
+    HGDIOBJ raw = nullptr;
+    if (obj.kind == winpp::HandleKind::pen) {
+        std::shared_ptr<winpp::detail::InternalPenHandle> p =
+            winpp::detail::resolveHandle<winpp::detail::InternalPenHandle>(obj, winpp::HandleKind::pen);
+        if (p) raw = reinterpret_cast<HGDIOBJ>(p->m_pen.get());
+    } else if (obj.kind == winpp::HandleKind::brush) {
+        std::shared_ptr<winpp::detail::InternalBrushHandle> p =
+            winpp::detail::resolveHandle<winpp::detail::InternalBrushHandle>(obj, winpp::HandleKind::brush);
+        if (p) raw = reinterpret_cast<HGDIOBJ>(p->m_brush.get());
+    } else if (obj.kind == winpp::HandleKind::font) {
+        std::shared_ptr<winpp::detail::InternalFontHandle> p =
+            winpp::detail::resolveHandle<winpp::detail::InternalFontHandle>(obj, winpp::HandleKind::font);
+        if (p) raw = reinterpret_cast<HGDIOBJ>(p->m_font.get());
+    }
+    if (raw == nullptr) return;
+
+    m_hdc = pDc->m_ctx.GetNative();
+    if (m_hdc != nullptr) m_old = ::SelectObject(m_hdc, raw);
+}
+
+inline ObjectSelector::~ObjectSelector() {
+    if (m_hdc != nullptr && m_old != nullptr) ::SelectObject(m_hdc, m_old);
+}
+
+#undef WINPP_GDI_DC_GUARD
 
 }  // namespace gdi
 }  // namespace winpp

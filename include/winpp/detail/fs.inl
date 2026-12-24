@@ -17,6 +17,12 @@
 #include <vector>
 
 namespace winpp {
+namespace detail {
+struct InternalFileHandle : InternalHandleBase {
+    fs::file m_file;
+    explicit InternalFileHandle(fs::file&& f) : m_file(std::move(f)) {}
+};
+}  // namespace detail
 namespace fs {
 
 WINPP_INLINE result<std::vector<unsigned char> > file::ReadAll() const {
@@ -100,7 +106,7 @@ WINPP_INLINE result<unsigned long long> file::GetSize() const {
     return static_cast<unsigned long long>(s.QuadPart);
 }
 
-WINPP_INLINE result<file> open(StringView path, access acc) {
+WINPP_INLINE result<handle> open(StringView path, access acc) {
     DWORD desired = 0;
     DWORD disposition = OPEN_EXISTING;
     switch (acc) {
@@ -121,8 +127,43 @@ WINPP_INLINE result<file> open(StringView path, access acc) {
     const HANDLE h = ::CreateFileW(wpath.c_str(), desired, FILE_SHARE_READ, nullptr,
                                    disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) return winpp::CaptureLastError("CreateFileW");
-    return file(h);
+    return winpp::detail::makeHandle<winpp::detail::InternalFileHandle>(
+        winpp::HandleKind::file, file(h));
 }
 
+WINPP_INLINE result<std::string> ReadText(const handle& h) {
+    std::shared_ptr<winpp::detail::InternalFileHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalFileHandle>(h, winpp::HandleKind::file);
+    if (!p) return winpp::error(6u, "fs::ReadText");
+    return p->m_file.ReadText();
+}
+
+WINPP_INLINE result<std::vector<unsigned char> > ReadAll(const handle& h) {
+    std::shared_ptr<winpp::detail::InternalFileHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalFileHandle>(h, winpp::HandleKind::file);
+    if (!p) return winpp::error(6u, "fs::ReadAll");
+    return p->m_file.ReadAll();
+}
+
+WINPP_INLINE result<void> write(const handle& h, StringView data) {
+    std::shared_ptr<winpp::detail::InternalFileHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalFileHandle>(h, winpp::HandleKind::file);
+    if (!p) return winpp::error(6u, "fs::write");
+    return p->m_file.write(data);
+}
+
+WINPP_INLINE result<unsigned long long> GetSize(const handle& h) {
+    std::shared_ptr<winpp::detail::InternalFileHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalFileHandle>(h, winpp::HandleKind::file);
+    if (!p) return winpp::error(6u, "fs::GetSize");
+    return p->m_file.GetSize();
+}
+
+WINPP_INLINE result<HANDLE> GetNative(const handle& h) {
+    std::shared_ptr<winpp::detail::InternalFileHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalFileHandle>(h, winpp::HandleKind::file);
+    if (!p) return winpp::error(6u, "fs::GetNative");
+    return p->m_file.GetNative();
+}
 }  // namespace fs
 }  // namespace winpp

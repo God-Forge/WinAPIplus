@@ -16,6 +16,12 @@
 #include <utility>
 
 namespace winpp {
+namespace detail {
+struct InternalProcessHandle : InternalHandleBase {
+    sys::process m_process;
+    explicit InternalProcessHandle(sys::process&& p) : m_process(std::move(p)) {}
+};
+}  // namespace detail
 namespace sys {
 namespace detail {
 
@@ -182,7 +188,7 @@ WINPP_INLINE bool process::IsValid() const noexcept { return m_hProcess != nullp
 
 WINPP_INLINE HANDLE process::GetNative() const noexcept { return m_hProcess; }
 
-WINPP_INLINE result<process> process::spawn(const ProcessOptions& opts) {
+WINPP_INLINE result<handle> process::spawn(const ProcessOptions& opts) {
     std::wstring cmdline = winpp::ToWide(opts.command_line);
     std::wstring wdir = winpp::ToWide(opts.working_dir);
 
@@ -201,7 +207,8 @@ WINPP_INLINE result<process> process::spawn(const ProcessOptions& opts) {
     process p;
     p.m_hProcess = pi.hProcess;
     p.m_hThread = pi.hThread;
-    return p;
+    return winpp::detail::makeHandle<winpp::detail::InternalProcessHandle>(
+        winpp::HandleKind::process, std::move(p));
 }
 
 WINPP_INLINE result<unsigned long> process::wait() noexcept {
@@ -218,6 +225,42 @@ WINPP_INLINE void process::kill(unsigned long exit_code) noexcept {
 
 WINPP_INLINE const std::string& process::GetCapturedStdout() const noexcept { return m_strOut; }
 WINPP_INLINE const std::string& process::GetCapturedStderr() const noexcept { return m_strErr; }
+
+WINPP_INLINE result<unsigned long> wait(const handle& h) {
+    std::shared_ptr<winpp::detail::InternalProcessHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalProcessHandle>(h, winpp::HandleKind::process);
+    if (!p) return winpp::error(6u, "sys::wait");
+    return p->m_process.wait();
+}
+
+WINPP_INLINE result<void> kill(const handle& h, unsigned long exit_code) {
+    std::shared_ptr<winpp::detail::InternalProcessHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalProcessHandle>(h, winpp::HandleKind::process);
+    if (!p) return winpp::error(6u, "sys::kill");
+    p->m_process.kill(exit_code);
+    return result<void>();
+}
+
+WINPP_INLINE result<std::string> GetCapturedStdout(const handle& h) {
+    std::shared_ptr<winpp::detail::InternalProcessHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalProcessHandle>(h, winpp::HandleKind::process);
+    if (!p) return winpp::error(6u, "sys::GetCapturedStdout");
+    return p->m_process.GetCapturedStdout();
+}
+
+WINPP_INLINE result<std::string> GetCapturedStderr(const handle& h) {
+    std::shared_ptr<winpp::detail::InternalProcessHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalProcessHandle>(h, winpp::HandleKind::process);
+    if (!p) return winpp::error(6u, "sys::GetCapturedStderr");
+    return p->m_process.GetCapturedStderr();
+}
+
+WINPP_INLINE result<HANDLE> GetNative(const handle& h) {
+    std::shared_ptr<winpp::detail::InternalProcessHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalProcessHandle>(h, winpp::HandleKind::process);
+    if (!p) return winpp::error(6u, "sys::GetNative");
+    return p->m_process.GetNative();
+}
 
 }  // namespace sys
 }  // namespace winpp

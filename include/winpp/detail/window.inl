@@ -1,7 +1,17 @@
 // 唯一实现源：窗口（全部 inline，三形态共用）
 #include <winpp/ui/window.hpp>
 
+#include <memory>
+#include <utility>
+
 namespace winpp {
+namespace detail {
+struct InternalWindowHandle : InternalHandleBase {
+    winpp::ui::window m_window;
+    explicit InternalWindowHandle(winpp::ui::window&& w) : m_window(std::move(w)) {}
+};
+}  // namespace detail
+
 namespace ui {
 
 namespace detail {
@@ -13,8 +23,10 @@ inline const wchar_t* window_class_name() {
 }  // namespace detail
 
 inline window::window(window&& other) noexcept
-    : m_hWnd(other.m_hWnd), m_mapHandlers(std::move(other.m_mapHandlers)) {
+    : m_hWnd(other.m_hWnd), m_selfHandleID(other.m_selfHandleID),
+      m_mapHandlers(std::move(other.m_mapHandlers)) {
     other.m_hWnd = nullptr;
+    other.m_selfHandleID = 0;
     if (m_hWnd != nullptr) {
         ::SetWindowLongPtrW(m_hWnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
     }
@@ -24,8 +36,10 @@ inline window& window::operator=(window&& other) noexcept {
     if (this != &other) {
         if (m_hWnd != nullptr && ::IsWindow(m_hWnd)) ::DestroyWindow(m_hWnd);
         m_hWnd = other.m_hWnd;
+        m_selfHandleID = other.m_selfHandleID;
         m_mapHandlers = std::move(other.m_mapHandlers);
         other.m_hWnd = nullptr;
+        other.m_selfHandleID = 0;
         if (m_hWnd != nullptr) {
             ::SetWindowLongPtrW(m_hWnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
         }
@@ -97,7 +111,8 @@ inline LRESULT CALLBACK window::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 inline LRESULT window::dispatch(UINT msg, WPARAM wp, LPARAM lp) {
     std::unordered_map<UINT, handler>::iterator it = m_mapHandlers.find(msg);
     if (it != m_mapHandlers.end() && it->second) {
-        return it->second(*this, msg, wp, lp);
+        winpp::handle self = winpp::detail::cloneHandle(m_selfHandleID, winpp::HandleKind::window);
+        return it->second(std::move(self), msg, wp, lp);
     }
     if (msg == WM_DESTROY) {
         ::PostQuitMessage(0);
@@ -105,7 +120,7 @@ inline LRESULT window::dispatch(UINT msg, WPARAM wp, LPARAM lp) {
     return ::DefWindowProcW(m_hWnd, msg, wp, lp);
 }
 
-inline result<window> window::create(const WindowOptions& opts) {
+inline result<handle> window::create(const WindowOptions& opts) {
     static bool registered = false;
     const HINSTANCE hInst = ::GetModuleHandleW(nullptr);
 
@@ -158,7 +173,13 @@ inline result<window> window::create(const WindowOptions& opts) {
         return winpp::CaptureLastError("CreateWindowExW");
     }
     self.m_hWnd = hwnd;
-    return self;
+
+    winpp::handle wh = winpp::detail::makeHandle<winpp::detail::InternalWindowHandle>(
+        winpp::HandleKind::window, std::move(self));
+    std::shared_ptr<winpp::detail::InternalWindowHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalWindowHandle>(wh, winpp::HandleKind::window);
+    if (p) p->m_window.m_selfHandleID = wh.HandleID;
+    return wh;
 }
 
 inline int MessageLoop() {

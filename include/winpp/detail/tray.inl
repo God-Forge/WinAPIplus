@@ -1,7 +1,16 @@
 // 唯一实现源：托盘图标（全部 inline）
 #include <winpp/ui/tray.hpp>
+#include <winpp/ui/window.hpp>
+
+#include <memory>
 
 namespace winpp {
+namespace detail {
+struct InternalTrayIconHandle : InternalHandleBase {
+    winpp::ui::TrayIcon m_tray;
+};
+}  // namespace detail
+
 namespace ui {
 
 inline TrayIcon::TrayIcon() noexcept : m_bAdded(false) {
@@ -11,6 +20,23 @@ inline TrayIcon::TrayIcon() noexcept : m_bAdded(false) {
 
 inline TrayIcon::~TrayIcon() {
     remove();
+}
+
+inline result<handle> TrayIcon::create(const handle& owner, unsigned int id,
+                                        StringView tooltip, HICON icon) {
+    std::shared_ptr<winpp::detail::InternalWindowHandle> pw =
+        winpp::detail::resolveHandle<winpp::detail::InternalWindowHandle>(owner, winpp::HandleKind::window);
+    if (!pw) return winpp::error(6u, "TrayIcon::create");
+    const HWND ownerHwnd = pw->m_window.GetNative();
+
+    winpp::detail::InternalTrayIconHandle* raw = new winpp::detail::InternalTrayIconHandle();
+    result<void> r = raw->m_tray.add(ownerHwnd, id, tooltip, icon);
+    if (!r) {
+        delete raw;
+        return r.error();
+    }
+    return winpp::detail::makeHandleOwned<winpp::detail::InternalTrayIconHandle>(
+        winpp::HandleKind::tray_icon, raw);
 }
 
 inline result<void> TrayIcon::add(HWND owner, unsigned int id, StringView tooltip, HICON icon) {
@@ -46,6 +72,28 @@ inline void TrayIcon::SetTooltip(StringView tooltip) {
     ::lstrcpynW(m_nid.szTip, wtip.c_str(), 128);
     m_nid.uFlags = NIF_TIP;
     ::Shell_NotifyIconW(NIM_MODIFY, &m_nid);
+}
+
+inline result<void> RemoveTrayIcon(const handle& h) {
+    std::shared_ptr<winpp::detail::InternalTrayIconHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalTrayIconHandle>(h, winpp::HandleKind::tray_icon);
+    if (!p) return winpp::error(6u, "ui::RemoveTrayIcon");
+    p->m_tray.remove();
+    return result<void>();
+}
+
+inline result<void> SetTrayTooltip(const handle& h, StringView tooltip) {
+    std::shared_ptr<winpp::detail::InternalTrayIconHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalTrayIconHandle>(h, winpp::HandleKind::tray_icon);
+    if (!p) return winpp::error(6u, "ui::SetTrayTooltip");
+    p->m_tray.SetTooltip(tooltip);
+    return result<void>();
+}
+
+inline bool IsTrayIconAdded(const handle& h) noexcept {
+    std::shared_ptr<winpp::detail::InternalTrayIconHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalTrayIconHandle>(h, winpp::HandleKind::tray_icon);
+    return p && p->m_tray.IsAdded();
 }
 
 }  // namespace ui

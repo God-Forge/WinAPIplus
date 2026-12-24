@@ -16,7 +16,7 @@
 | CMake 4.5 构建：MinGW 三形态（含 ctest） | 3 / 3 通过 |
 | CMake 4.5 构建：MSVC 三形态（含 ctest） | 3 / 3 通过 |
 | 编译警告 | 0 |
-| 单元测试 | **46 个用例 / 158 个断言全绿** |
+| 单元测试 | **67 个用例 / 229 个断言全绿** |
 
 已实现的能力：
 
@@ -39,6 +39,29 @@
 | MinGW-w64 GCC | C++11 / C++17 / C++23 | 要求 GCC ≥ 11、UCRT、posix 线程模型 |
 
 分发形态：`header-only` / `static` / `shared` 三选一，同一份源码。
+
+---
+
+## 统一 Handle 机制
+
+所有长生命周期资源统一用 `winpp::handle`（别名 `winpp::Handle`）标识，不再由调用方持有具体对象：
+
+```cpp
+struct handle {
+    unsigned long long HandleID;   // 表内唯一编号（0 为无效）
+    HandleKind         kind;       // 资源类别（file / process / registry / window / ...）
+};
+```
+
+- **不暴露业务方法**：句柄本身没有读取、绘制、控制等方法；操作由各命名空间自由函数完成，例如 `winpp::fs::ReadText(h)`、`winpp::ui::SetTitle(h, ...)`、`winpp::gdi::TextOut(h, ...)`。
+- **内部句柄表**：真实资源对象存放在类型擦除的 `InternalXXHandle` 中（`InternalFileHandle` / `InternalProcessHandle` / `InternalRegistryHandle` / `InternalWindowHandle` / `InternalButtonHandle` / `InternalEditHandle` / `InternalListBoxHandle` / `InternalTrayIconHandle` / `InternalDcHandle` / `InternalPenHandle` / `InternalBrushHandle` / `InternalFontHandle` / `InternalBackBufferHandle`），由 `HandleID` 定位表项。
+- **类型核对**：`Handle.kind` 指明类别，查表时同时核对句柄的 `kind` 与表项的真实 `kind`，错类型/过期句柄返回 `ERROR_INVALID_HANDLE` 类错误（错误码 6）。
+- **RAII 与拷贝**：`handle` 的拷贝共享同一资源（引用计数 +1），最后一个副本析构时自动释放资源并把槽位放回复用池；可用 `winpp::close(h)` 提前放弃当前引用，用 `winpp::IsValid(h)` 检查有效性。
+- **复用池与唯一 ID**：内部表按 `HandleKind` 维护空闲槽位池；`HandleID` 高 32 位为 generation、低 32 位为槽位下标+1。槽位复用会递增 generation，保证所有存活 handle 的 ID 唯一，旧 handle 不会误指向新资源。
+- **当前支持类别**：`HandleKind` 枚举包含 file、process、thread、registry、window、button、edit、list_box、tray_icon、device_context、pen、brush、font、back_buffer，并预留 event、mutex、semaphore、module、service。
+- **工厂统一返回 `result<handle>`**：`fs::open`、`sys::process::spawn`、`sys::key::open/create`、`ui::window::create`、`ui::button::create`、`ui::edit::create`、`ui::ListBox::create`、`ui::TrayIcon::create`、`gdi::DeviceContext::FromWindow/CreateCompatible/borrow`、`gdi::BackBuffer::create`、`gdi::MakePen/MakeSolidBrush/MakeFont` 等。
+- **原生句柄逃生通道**：`fs::GetNative(h)`、`sys::GetNative(h)`（进程）、`sys::GetKeyNative(h)`、`ui::GetNative(h)`、`gdi::GetDc(h)`、`gdi::GetObject(h)`。
+- COM 的 `com::ComPtr<T>` 是带类型的引用计数智能指针，不属于资源句柄表；接口保持不变。
 
 ---
 
@@ -92,8 +115,9 @@ int main() {
     opts.title = "单文件测试";
     auto w = winpp::ui::window::create(opts);
     if (!w) return 1;
-    w.value().show();
-    return w.value().run();
+    winpp::ui::show(w.value());
+    auto r = winpp::ui::run(w.value());
+    return r ? r.value() : 1;
 }
 ```
 
@@ -204,19 +228,19 @@ int main() {
     }
 
     // 链式调用
-    auto GetText = winpp::Ok(21).map([](int v) { return std::to_string(v * 2); });
+    auto text = winpp::Ok(21).map([](int v) { return std::to_string(v * 2); });
 
-    // 文件
+    // 文件：open 返回 result<handle>，操作走 fs 命名空间自由函数
     auto f = winpp::fs::open("config.txt", winpp::fs::access::read);
     if (f) {
-        auto content = f.value().ReadText();
+        auto content = winpp::fs::ReadText(f.value());
         if (content) std::printf("%s", content.value().c_str());
     }
 
     // 进程
     winpp::sys::ProcessOptions opts;
-    opts.CommandLine = "cmd /c echo hello";
-    opts.CaptureStdout = true;
+    opts.command_line = "cmd /c echo hello";
+    opts.capture_stdout = true;
     auto out = winpp::sys::run(opts);
     if (out) std::printf("%s", out.value().out.c_str());
 }
@@ -319,10 +343,12 @@ include/winpp/
 ├── compat/              标准兼容层（config / shims / export）
 ├── core/                error / result / check / handle / string / traits
 ├── fs/                  file / path
+├── ui/                  window / controls / tray / ops（Handle 操作）
+├── gdi/                 dc / objects（Handle 操作）
 ├── sys/                 process
 └── detail/              *.inl 唯一实现源
-src/                     库模式编译单元
-tests/                   单元测试（26 用例 / 98 断言）
+src/                     库模式编译单元（含 handle_table.cpp）
+tests/                   单元测试（67 用例 / 229 断言）
 scripts/                 本机构建验证脚本、单文件头生成、打包与自动链接配置
 docs/                    API 参考（API.md：逐函数参数 / 返回值 / 作用 / 位置）
 third_party/             测试框架
@@ -334,7 +360,7 @@ third_party/             测试框架
 
 - **兼容层**：公共 API 只写 `winpp::StringView` / `winpp::span` / `winpp::result<T>`，C++17+ 别名到标准库，C++11 用自研垫片。签名在三个标准下逐字相同。
 - **一份实现、两种用法**：实现写在 `detail/*.inl`，header-only 时以 `inline` 贴进头文件，库模式时由 `src/*.cpp` 包含产生唯一符号。
-- **逃生通道**：每个封装对象都能 `get()` 取回原始句柄。
+- **逃生通道**：通过命名空间 `GetNative` / `GetDc` / `GetObject` 取回原始 Win32 句柄（内部 `BasicHandle<Traits>` 仍可作底层轻量 RAII 使用）。
 - **不抛异常**：所有可失败操作返回 `result<T>`，`error::message()` 延迟格式化。
 
 ---

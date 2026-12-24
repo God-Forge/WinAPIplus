@@ -15,6 +15,12 @@
 #include <utility>
 
 namespace winpp {
+namespace detail {
+struct InternalRegistryHandle : InternalHandleBase {
+    sys::key m_key;
+    explicit InternalRegistryHandle(HKEY h) : m_key(h) {}
+};
+}  // namespace detail
 namespace sys {
 
 WINPP_INLINE key::key(key&& other) noexcept : m_hKey(std::move(other.m_hKey)) {}
@@ -26,17 +32,17 @@ WINPP_INLINE key& key::operator=(key&& other) noexcept {
 
 WINPP_INLINE key::~key() {}
 
-WINPP_INLINE result<key> key::open(HKEY root, StringView subkey, unsigned long access) {
+WINPP_INLINE result<handle> key::open(HKEY root, StringView subkey, unsigned long access) {
     const winpp::WideString wsub(subkey);
     HKEY h = nullptr;
     const LONG rc = ::RegOpenKeyExW(root, wsub.c_str(), 0, static_cast<DWORD>(access), &h);
     if (rc != ERROR_SUCCESS) {
         return winpp::error(static_cast<unsigned long>(rc), "RegOpenKeyExW");
     }
-    return key(h);
+    return winpp::detail::makeHandle<winpp::detail::InternalRegistryHandle>(winpp::HandleKind::registry, h);
 }
 
-WINPP_INLINE result<key> key::create(HKEY root, StringView subkey, unsigned long access) {
+WINPP_INLINE result<handle> key::create(HKEY root, StringView subkey, unsigned long access) {
     const winpp::WideString wsub(subkey);
     HKEY h = nullptr;
     DWORD disposition = 0;
@@ -47,7 +53,7 @@ WINPP_INLINE result<key> key::create(HKEY root, StringView subkey, unsigned long
     if (rc != ERROR_SUCCESS) {
         return winpp::error(static_cast<unsigned long>(rc), "RegCreateKeyExW");
     }
-    return key(h);
+    return winpp::detail::makeHandle<winpp::detail::InternalRegistryHandle>(winpp::HandleKind::registry, h);
 }
 
 WINPP_INLINE result<std::string> key::GetString(StringView name) const {
@@ -147,6 +153,62 @@ WINPP_INLINE result<void> key::RemoveTree(StringView subkey) {
         return winpp::error(static_cast<unsigned long>(rc), "RegDeleteTreeW");
     }
     return result<void>();
+}
+
+WINPP_INLINE result<std::string> GetString(const handle& h, StringView name) {
+    std::shared_ptr<winpp::detail::InternalRegistryHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalRegistryHandle>(h, winpp::HandleKind::registry);
+    if (!p) return winpp::error(6u, "sys::GetString");
+    return p->m_key.GetString(name);
+}
+
+WINPP_INLINE result<unsigned long> GetDword(const handle& h, StringView name) {
+    std::shared_ptr<winpp::detail::InternalRegistryHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalRegistryHandle>(h, winpp::HandleKind::registry);
+    if (!p) return winpp::error(6u, "sys::GetDword");
+    return p->m_key.GetDword(name);
+}
+
+WINPP_INLINE result<void> SetString(const handle& h, StringView name, StringView value) {
+    std::shared_ptr<winpp::detail::InternalRegistryHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalRegistryHandle>(h, winpp::HandleKind::registry);
+    if (!p) return winpp::error(6u, "sys::SetString");
+    return p->m_key.SetString(name, value);
+}
+
+WINPP_INLINE result<void> SetDword(const handle& h, StringView name, unsigned long value) {
+    std::shared_ptr<winpp::detail::InternalRegistryHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalRegistryHandle>(h, winpp::HandleKind::registry);
+    if (!p) return winpp::error(6u, "sys::SetDword");
+    return p->m_key.SetDword(name, value);
+}
+
+WINPP_INLINE result<void> RemoveValue(const handle& h, StringView name) {
+    std::shared_ptr<winpp::detail::InternalRegistryHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalRegistryHandle>(h, winpp::HandleKind::registry);
+    if (!p) return winpp::error(6u, "sys::RemoveValue");
+    return p->m_key.RemoveValue(name);
+}
+
+WINPP_INLINE result<void> RemoveSubkey(const handle& h, StringView subkey) {
+    std::shared_ptr<winpp::detail::InternalRegistryHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalRegistryHandle>(h, winpp::HandleKind::registry);
+    if (!p) return winpp::error(6u, "sys::RemoveSubkey");
+    return p->m_key.RemoveSubkey(subkey);
+}
+
+WINPP_INLINE result<void> RemoveTree(const handle& h, StringView subkey) {
+    std::shared_ptr<winpp::detail::InternalRegistryHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalRegistryHandle>(h, winpp::HandleKind::registry);
+    if (!p) return winpp::error(6u, "sys::RemoveTree");
+    return p->m_key.RemoveTree(subkey);
+}
+
+WINPP_INLINE result<HKEY> GetKeyNative(const handle& h) {
+    std::shared_ptr<winpp::detail::InternalRegistryHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalRegistryHandle>(h, winpp::HandleKind::registry);
+    if (!p) return winpp::error(6u, "sys::GetKeyNative");
+    return p->m_key.GetNative();
 }
 
 }  // namespace sys

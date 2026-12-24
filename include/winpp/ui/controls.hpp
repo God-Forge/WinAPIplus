@@ -6,6 +6,7 @@
 #include <winpp/compat/config.hpp>
 #include <winpp/compat/shims.hpp>
 #include <winpp/core/error.hpp>
+#include <winpp/core/handle.hpp>
 #include <winpp/core/result.hpp>
 #include <winpp/core/string.hpp>
 
@@ -48,19 +49,23 @@ protected:
 
 class button : public control {
 public:
-    static result<button> create(HWND parent, StringView GetText, int id,
-                                 int x, int y, int w, int h);
+    // 返回统一句柄（HandleKind::button）；parent 为窗口 Handle。
+    WINPP_NODISCARD static result<handle> create(const handle& parent, StringView GetText,
+                                                 int id, int x, int y, int w, int h);
 };
 
 class edit : public control {
 public:
-    static result<edit> create(HWND parent, StringView GetText, int id,
-                               int x, int y, int w, int h);
+    // 返回统一句柄（HandleKind::edit）；parent 为窗口 Handle。
+    WINPP_NODISCARD static result<handle> create(const handle& parent, StringView GetText,
+                                                 int id, int x, int y, int w, int h);
 };
 
 class ListBox : public control {
 public:
-    static result<ListBox> create(HWND parent, int id, int x, int y, int w, int h);
+    // 返回统一句柄（HandleKind::list_box）；parent 为窗口 Handle。
+    WINPP_NODISCARD static result<handle> create(const handle& parent, int id,
+                                                 int x, int y, int w, int h);
 
     void        AddItem(StringView GetText);
     int         GetCount() const;

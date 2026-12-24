@@ -1,7 +1,7 @@
 // 08 · ui：window / MessageLoop / button / edit / ListBox / ShowMessageBox
 //
-// 运行后会显示一个窗口约 2 秒后自动关闭（WM_TIMER -> close）。
-// 加 --messagebox 参数会先弹出一个模态消息框（需要手动点掉）。
+// 统一 Handle API：window::create / button::create 等返回 result<handle>，
+// 操作由 ui 命名空间自由函数完成。
 //
 // 编译（MinGW）：
 //   g++ -std=c++17 -I include docs/examples/08_ui_window_controls.cpp -o build/08_ui_window_controls.exe -luser32 -lgdi32
@@ -14,7 +14,6 @@ int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     ::SetConsoleOutputCP(CP_UTF8);
 
-    // 进程级 DPI 感知：优先 Per-Monitor V2，老系统自动降级
     winpp::ui::EnableDpiAwareness();
 
     winpp::ui::WindowOptions opts;
@@ -27,68 +26,73 @@ int main(int argc, char** argv) {
         std::printf("window::create failed: %s\n", wr.error().message().c_str());
         return 1;
     }
-    winpp::ui::window& w = wr.value();
+    winpp::handle w = wr.value();
+    auto wh = winpp::ui::GetNative(w);
     std::printf("window: IsValid=%d GetNative=%p\n",
-                w.IsValid() ? 1 : 0, static_cast<void*>(w.GetNative()));
+                winpp::IsValid(w) ? 1 : 0,
+                wh ? static_cast<void*>(wh.value()) : nullptr);
 
-    // ---- 可选：模态消息框 ----
-    if (argc > 1 && std::string(argv[1]) == "--messagebox") {
+    if (argc > 1 && std::string(argv[1]) == "--messagebox" && wh) {
         int pressed = winpp::ui::ShowMessageBox(
-            w.GetNative(), "这是 WinAPI++ 的消息框示例", "WinAPI++",
+            wh.value(), "这是 WinAPI++ 的消息框示例", "WinAPI++",
             MB_OK | MB_ICONINFORMATION);
         std::printf("ShowMessageBox returned %d\n", pressed);
     }
 
-    // ---- 控件创建 ----
-    auto btnR = winpp::ui::button::create(w.GetNative(), "点我", 101, 20, 20, 120, 32);
-    auto edR = winpp::ui::edit::create(w.GetNative(), "初始文本", 102, 20, 70, 300, 28);
-    auto lbR = winpp::ui::ListBox::create(w.GetNative(), 103, 20, 120, 300, 140);
+    auto btnR = winpp::ui::button::create(w, "点我", 101, 20, 20, 120, 32);
+    auto edR = winpp::ui::edit::create(w, "初始文本", 102, 20, 70, 300, 28);
+    auto lbR = winpp::ui::ListBox::create(w, 103, 20, 120, 300, 140);
     if (!btnR || !edR || !lbR) {
         std::printf("control create failed\n");
         return 1;
     }
-    winpp::ui::button& btn = btnR.value();
-    winpp::ui::edit& ed = edR.value();
-    winpp::ui::ListBox& lb = lbR.value();
+    winpp::handle btn = btnR.value();
+    winpp::handle ed = edR.value();
+    winpp::handle lb = lbR.value();
 
-    // ---- control 公共方法：文本 / 启停 / 显隐 / 句柄 ----
+    auto bh = winpp::ui::GetNative(btn);
     std::printf("button IsValid=%d GetNative=%p\n",
-                btn.IsValid() ? 1 : 0, static_cast<void*>(btn.GetNative()));
-    btn.SetText("已改名按钮");
-    std::printf("button text=[%s]\n", btn.GetText().c_str());
-    btn.SetEnabled(false);
-    btn.SetEnabled(true);
-    btn.hide();
-    btn.show();
+                winpp::IsValid(btn) ? 1 : 0,
+                bh ? static_cast<void*>(bh.value()) : nullptr);
+    (void)winpp::ui::SetText(btn, "已改名按钮");
+    auto bt = winpp::ui::GetText(btn);
+    if (bt) std::printf("button text=[%s]\n", bt.value().c_str());
+    (void)winpp::ui::SetEnabled(btn, false);
+    (void)winpp::ui::SetEnabled(btn, true);
+    (void)winpp::ui::hide(btn);
+    (void)winpp::ui::show(btn);
 
-    ed.SetText("编辑框的新文本");
-    std::printf("edit text=[%s]\n", ed.GetText().c_str());
-    ed.SetEnabled(true);
+    (void)winpp::ui::SetText(ed, "编辑框的新文本");
+    auto et = winpp::ui::GetText(ed);
+    if (et) std::printf("edit text=[%s]\n", et.value().c_str());
+    (void)winpp::ui::SetEnabled(ed, true);
 
-    // ---- ListBox：添加、查询、选中 ----
-    lb.AddItem("第一项");
-    lb.AddItem("第二项");
-    lb.AddItem("第三项");
-    std::printf("listbox count=%d item(1)=[%s]\n",
-                lb.GetCount(), lb.GetItem(1).c_str());
-    lb.SetSelection(1);
-    std::printf("listbox selection=%d\n", lb.GetSelection());
+    (void)winpp::ui::AddItem(lb, "第一项");
+    (void)winpp::ui::AddItem(lb, "第二项");
+    (void)winpp::ui::AddItem(lb, "第三项");
+    auto cnt = winpp::ui::GetCount(lb);
+    auto it1 = winpp::ui::GetItem(lb, 1);
+    if (cnt && it1) std::printf("listbox count=%d item(1)=[%s]\n",
+                                cnt.value(), it1.value().c_str());
+    (void)winpp::ui::SetSelection(lb, 1);
+    auto sel = winpp::ui::GetSelection(lb);
+    if (sel) std::printf("listbox selection=%d\n", sel.value());
 
-    // 注册/注销消息处理器：on() 之后再 off() 就会回到默认处理
-    w.on(WM_APP, [](winpp::ui::window&, UINT, WPARAM, LPARAM) -> LRESULT { return 0; });
-    w.off(WM_APP);
+    (void)winpp::ui::on(w, WM_APP, [](winpp::handle, UINT, WPARAM, LPARAM) -> LRESULT { return 0; });
+    (void)winpp::ui::off(w, WM_APP);
 
-    // ---- 用定时器自动关闭窗口 ----
-    w.on(WM_TIMER, [](winpp::ui::window& self, UINT, WPARAM, LPARAM) -> LRESULT {
-        ::KillTimer(self.GetNative(), 1);
-        self.SetTitle("定时器到，准备关闭");
-        self.close();
+    (void)winpp::ui::on(w, WM_TIMER, [](winpp::handle self, UINT, WPARAM, LPARAM) -> LRESULT {
+        auto hwnd = winpp::ui::GetNative(self);
+        if (hwnd) ::KillTimer(hwnd.value(), 1);
+        (void)winpp::ui::SetTitle(self, "定时器到，准备关闭");
+        (void)winpp::ui::close(self);
         return 0;
     });
-    ::SetTimer(w.GetNative(), 1, 2000, nullptr);
+    if (wh) ::SetTimer(wh.value(), 1, 2000, nullptr);
 
-    w.SetTitle("WinAPI++ 窗口（2 秒后自动关闭）");
-    w.hide();
-    w.show();
-    return w.run();
+    (void)winpp::ui::SetTitle(w, "WinAPI++ 窗口（2 秒后自动关闭）");
+    (void)winpp::ui::hide(w);
+    (void)winpp::ui::show(w);
+    auto rr = winpp::ui::run(w);
+    return rr ? rr.value() : 1;
 }
