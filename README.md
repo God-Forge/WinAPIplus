@@ -92,8 +92,8 @@ int main() {
     opts.title = "单文件测试";
     auto w = winpp::ui::window::create(opts);
     if (!w) return 1;
-    w.\1Value().\1Show();
-    return w.\1Value().\1Run();
+    w.value().show();
+    return w.value().run();
 }
 ```
 
@@ -120,6 +120,36 @@ cmd /c scripts\build_static_msvc.bat      # -> dist/lib/msvc-x64/winpp.lib
 # 打包成 zip
 bash scripts/package.sh                   # -> dist/WinAPI++-1.0.0-win64.zip
 ```
+
+### 方式三：单文件头（独立拷贝）
+
+根目录的 `WinAPIplus.h` 是完整功能单文件版：全部公共头与 `detail/*.inl` 已合并，强制 header-only，不依赖项目本体，拷到任意目录即可编译。
+
+```cpp
+#include "WinAPIplus.h"
+
+int main() {
+    auto r = winpp::Ok(42);
+    return r.value() == 42 ? 0 : 1;
+}
+```
+
+MinGW 编译示例：
+
+```bash
+g++ -std=c++17 main.cpp -o main.exe -luser32 -lgdi32 -lshell32 -ladvapi32 -lole32
+```
+
+MSVC 编译示例：
+
+```bat
+cl /std:c++17 /utf-8 /EHsc main.cpp user32.lib gdi32.lib shell32.lib advapi32.lib ole32.lib
+```
+
+- 支持标准：MinGW-w64 下 C++11 / C++17 / C++23；MSVC 下 C++17
+- 单文件版是 header-only：**不要**定义 `WINPP_STATIC` / `WINPP_BUILD_SHARED` / `WINPP_USE_SHARED`
+- 与完整库同源；修改头文件后重新生成：`python scripts/gen_single_header.py`
+- `scripts/package.sh` 打包时会把 `WinAPIplus.h` 复制到分发包根目录
 
 ### 在自己的项目里使用静态库
 
@@ -151,7 +181,7 @@ int main() {
     // 结果与错误
     auto r = winpp::Ok(42);
     if (r) {
-        std::printf("%d\n", r.\1Value());
+        std::printf("%d\n", r.value());
     }
 
     // 链式调用
@@ -160,8 +190,8 @@ int main() {
     // 文件
     auto f = winpp::fs::open("config.txt", winpp::fs::access::read);
     if (f) {
-        auto content = f.\1Value().ReadText();
-        if (content) std::printf("%s", content.\1Value().c_str());
+        auto content = f.value().ReadText();
+        if (content) std::printf("%s", content.value().c_str());
     }
 
     // 进程
@@ -169,7 +199,7 @@ int main() {
     opts.CommandLine = "cmd /c echo hello";
     opts.CaptureStdout = true;
     auto out = winpp::sys::run(opts);
-    if (out) std::printf("%s", out.\1Value().out.c_str());
+    if (out) std::printf("%s", out.value().out.c_str());
 }
 ```
 
@@ -264,6 +294,7 @@ gh auth setup-git        # 让 git 复用 gh 凭据
 ## 目录结构
 
 ```
+WinAPIplus.h             单文件完整版（自动生成，header-only）
 include/winpp/
 ├── winpp.hpp            总入口
 ├── compat/              标准兼容层（config / shims / export）

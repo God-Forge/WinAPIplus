@@ -278,6 +278,8 @@ MinGW-w64 不是「同一份代码换个编译器」那么简单：标准库实�
 | 静态库 | 无 | 空 | 空 | `winpp.lib` / `libwinpp.a` |
 | 动态库 | `WINPP_BUILD_SHARED`（库侧）/ `WINPP_USE_SHARED`（用户侧） | `__declspec(dllexport/dllimport)` | 空 | `winpp.dll` + `winpp.lib` |
 
+> **单文件版**：`WinAPIplus.h` 将全部公共头与 `detail/*.inl` 递归展开合并为单个文件，强制 header-only，可直接拷贝到任意目录 `#include "WinAPIplus.h"` 使用；由 `python scripts/gen_single_header.py` 生成，修改头文件后需重新生成。
+
 ### 4.2 实现文件的「一份代码、两种用法」模式
 
 ```cpp

@@ -14,6 +14,9 @@ mkdir -p "$OUT"
 echo "复制头文件"
 cp -r include "$OUT/"
 
+echo "复制单文件版"
+cp WinAPIplus.h "$OUT/"
+
 echo "复制静态库"
 mkdir -p "$OUT/lib"
 cp -r dist/lib/mingw-ucrt-x64 "$OUT/lib/"

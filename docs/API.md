@@ -5,7 +5,9 @@
 > 本文是**逐函数参考**：每个公开函数都给出参数、返回值、作用与位置。
 > 按主题阅读的综述见根目录 [api_Interface.md](../api_Interface.md)；设计动机见 [Plan0.md](../Plan0.md)。
 >
-> **注意**：本版已按 Plan0 §7 的「大驼峰 + 匈牙利式」命名规范全面更新。旧版（`snake_case`）接口的迁移对照见 §0.6。
+> **注意**：本版已按 Plan0 §7 命名规范全面更新：类型/函数单单词小写、多词大驼峰；成员与参数使用匈牙利式前缀。旧版（`snake_case`）接口的迁移对照见 §0.6。
+
+> **单文件版**：根目录 `WinAPIplus.h` 合并了全部公共头与 `detail/*.inl`，强制 header-only，可直接拷贝到任意目录 `#include "WinAPIplus.h"` 使用（MinGW C++11/17/23、MSVC C++17），API 与 `include/winpp/winpp.hpp` 完全一致。修改库后运行 `python scripts/gen_single_header.py` 重新生成。
 
 ---
 
