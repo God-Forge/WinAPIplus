@@ -1,6 +1,6 @@
 # WinAPI++ API 参考
 
-> 版本：v0.6 · 对应设计文档：Plan0 v1.1 · 最后更新：2026-12-24（统一 Handle 架构）
+> 版本：v0.7 · 对应设计文档：Plan0 v1.1 · 最后更新：2026-12-24（统一 Handle 架构 + Windows 服务 API）
 >
 > 本文档只描述**已实现并通过测试**的接口。规划中的接口见 Plan0 §11 里程碑。
 >
@@ -497,6 +497,13 @@ winpp::com::uninitialize();
 
 ---
 
+### 7.6 Windows 服务（`sys/service.hpp`）
+
+- 句柄：`OpenServiceManager(access = SC_MANAGER_CONNECT)` → `result<handle>`（`HandleKind::service_manager`）；`ServiceOpen(manager, name, access = SERVICE_QUERY_STATUS)` / `ServiceCreate(manager, ServiceCreateOptions)` → `result<handle>`（`HandleKind::service`）。
+- 操作：`ServiceDelete`、`ServiceStart`、`ServiceControl`、`ServiceStop`、`ServicePause`、`ServiceContinue`、`ServiceQueryStatus`、`ServiceQueryConfig`、`ServiceChangeConfig`；原生句柄 `ServiceGetNative(h)`。
+- 数据结构：`ServiceStatus`、`ServiceConfig`、`ServiceCreateOptions`、`ServiceChangeOptions` 与 `ServiceState`、`ServiceStartType`、`ServiceErrorControl`、`ServiceControlCode`。
+- 所有服务操作按 Handle.kind 校验；无效/错类型返回错误码 6。管理操作通常需要管理员权限。
+
 ## 8. GDI 绘制（`winpp::gdi`）
 
 - 工厂返回 `result<handle>`：`DeviceContext::borrow(HDC)`、`DeviceContext::FromWindow(HWND)`、`DeviceContext::CreateCompatible(HDC)`（`device_context`）；`BackBuffer::create(HDC, w, h)`（`back_buffer`）；`MakePen` / `MakeSolidBrush` / `MakeFont`（`pen` / `brush` / `font`）。
@@ -577,6 +584,7 @@ cmake -S . -B build -DWINPP_LIBRARY_TYPE=static    # header-only | static | shar
 
 | 版本 | 日期 | 变更 |
 | --- | --- | --- |
+| v0.7 | 2026-12-24 | 新增 Windows 服务 API：SCM/Service 句柄、创建/删除/启停/控制/状态/配置查询/修改 |
 | v0.6 | 2026-12-24 | 统一 Handle 机制：句柄表 / RAII / 复用池 / 类型核对，工厂返回 result<handle>，操作改为命名空间自由函数 |
 | v0.4 | 2026-11-07 | 新增 §8 GDI：DeviceContext / pen / brush / font / ObjectSelector / BackBuffer |
 | v0.3 | 2026-11-06 | 新增 §7 系统工具：注册表 / 环境变量 / 时间 / 剪贴板 / COM |

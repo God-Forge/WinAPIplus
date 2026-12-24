@@ -16,7 +16,7 @@
 | CMake 4.5 构建：MinGW 三形态（含 ctest） | 3 / 3 通过 |
 | CMake 4.5 构建：MSVC 三形态（含 ctest） | 3 / 3 通过 |
 | 编译警告 | 0 |
-| 单元测试 | **67 个用例 / 229 个断言全绿** |
+| 单元测试 | **70 个用例 / 243 个断言全绿** |
 
 已实现的能力：
 
@@ -27,6 +27,7 @@
 | 进程 | `sys::run`（捕获 stdout/stderr）、`sys::process::spawn` / `wait` / `kill` |
 | 界面 | `ui::window` / `MessageLoop` / DPI 感知、`button` / `edit` / `ListBox`、`ShowMessageBox`、`TrayIcon` |
 | 系统 | `sys::key`（注册表）、`sys::GetEnv` / `SetEnv` / `ExpandEnv`、`sys::NowLocal` / `NowUnixMillis`、`ui::GetClipboardText`、`com::ComPtr` |
+| 服务 | `sys::OpenServiceManager`、`ServiceOpen` / `ServiceCreate` / `ServiceDelete`、`ServiceStart` / `ServiceStop` / `ServiceControl`、`ServiceQueryStatus` / `ServiceQueryConfig` / `ServiceChangeConfig`（`HandleKind::service` / `service_manager`） |
 | 绘制 | `gdi::DeviceContext`、`pen` / `brush` / `font`、`ObjectSelector`、`BackBuffer` 双缓冲 |
 
 ---
@@ -54,11 +55,11 @@ struct handle {
 ```
 
 - **不暴露业务方法**：句柄本身没有读取、绘制、控制等方法；操作由各命名空间自由函数完成，例如 `winpp::fs::ReadText(h)`、`winpp::ui::SetTitle(h, ...)`、`winpp::gdi::TextOut(h, ...)`。
-- **内部句柄表**：真实资源对象存放在类型擦除的 `InternalXXHandle` 中（`InternalFileHandle` / `InternalProcessHandle` / `InternalRegistryHandle` / `InternalWindowHandle` / `InternalButtonHandle` / `InternalEditHandle` / `InternalListBoxHandle` / `InternalTrayIconHandle` / `InternalDcHandle` / `InternalPenHandle` / `InternalBrushHandle` / `InternalFontHandle` / `InternalBackBufferHandle`），由 `HandleID` 定位表项。
+- **内部句柄表**：真实资源对象存放在类型擦除的 `InternalXXHandle` 中（`InternalFileHandle` / `InternalProcessHandle` / `InternalRegistryHandle` / `InternalWindowHandle` / `InternalButtonHandle` / `InternalEditHandle` / `InternalListBoxHandle` / `InternalTrayIconHandle` / `InternalDcHandle` / `InternalPenHandle` / `InternalBrushHandle` / `InternalFontHandle` / `InternalBackBufferHandle` / `InternalServiceHandle` / `InternalServiceManagerHandle`），由 `HandleID` 定位表项。
 - **类型核对**：`Handle.kind` 指明类别，查表时同时核对句柄的 `kind` 与表项的真实 `kind`，错类型/过期句柄返回 `ERROR_INVALID_HANDLE` 类错误（错误码 6）。
 - **RAII 与拷贝**：`handle` 的拷贝共享同一资源（引用计数 +1），最后一个副本析构时自动释放资源并把槽位放回复用池；可用 `winpp::close(h)` 提前放弃当前引用，用 `winpp::IsValid(h)` 检查有效性。
 - **复用池与唯一 ID**：内部表按 `HandleKind` 维护空闲槽位池；`HandleID` 高 32 位为 generation、低 32 位为槽位下标+1。槽位复用会递增 generation，保证所有存活 handle 的 ID 唯一，旧 handle 不会误指向新资源。
-- **当前支持类别**：`HandleKind` 枚举包含 file、process、thread、registry、window、button、edit、list_box、tray_icon、device_context、pen、brush、font、back_buffer，并预留 event、mutex、semaphore、module、service。
+- **当前支持类别**：`HandleKind` 枚举包含 file、process、thread、registry、window、button、edit、list_box、tray_icon、device_context、pen、brush、font、back_buffer、service、service_manager，并预留 event、mutex、semaphore、module。
 - **工厂统一返回 `result<handle>`**：`fs::open`、`sys::process::spawn`、`sys::key::open/create`、`ui::window::create`、`ui::button::create`、`ui::edit::create`、`ui::ListBox::create`、`ui::TrayIcon::create`、`gdi::DeviceContext::FromWindow/CreateCompatible/borrow`、`gdi::BackBuffer::create`、`gdi::MakePen/MakeSolidBrush/MakeFont` 等。
 - **原生句柄逃生通道**：`fs::GetNative(h)`、`sys::GetNative(h)`（进程）、`sys::GetKeyNative(h)`、`ui::GetNative(h)`、`gdi::GetDc(h)`、`gdi::GetObject(h)`。
 - COM 的 `com::ComPtr<T>` 是带类型的引用计数智能指针，不属于资源句柄表；接口保持不变。
@@ -348,7 +349,7 @@ include/winpp/
 ├── sys/                 process
 └── detail/              *.inl 唯一实现源
 src/                     库模式编译单元（含 handle_table.cpp）
-tests/                   单元测试（67 用例 / 229 断言）
+tests/                   单元测试（70 用例 / 243 断言）
 scripts/                 本机构建验证脚本、单文件头生成、打包与自动链接配置
 docs/                    API 参考（API.md：逐函数参数 / 返回值 / 作用 / 位置）
 third_party/             测试框架

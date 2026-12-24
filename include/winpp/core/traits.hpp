@@ -13,6 +13,7 @@
 #  define NOMINMAX
 #endif
 #include <windows.h>
+#include <winsvc.h>
 
 namespace winpp {
 
@@ -58,6 +59,13 @@ struct RegistryTraits {
     static void close(value_type h) noexcept { if (h != nullptr) ::RegCloseKey(h); }
 };
 
+// 服务控制管理器 / 服务句柄：用 CloseServiceHandle 释放
+struct ServiceTraits {
+    typedef SC_HANDLE value_type;
+    static value_type invalid() noexcept { return nullptr; }
+    static void close(value_type h) noexcept { if (h != nullptr) ::CloseServiceHandle(h); }
+};
+
 // GDI 对象：统一用 DeleteObject 释放
 struct PenTraits {
     typedef HPEN value_type;
@@ -88,6 +96,7 @@ typedef BasicHandle<EventTraits>     EventHandle;
 typedef BasicHandle<MutexTraits>     MutexHandle;
 typedef BasicHandle<SemaphoreTraits> SemaphoreHandle;
 typedef BasicHandle<ModuleTraits>    ModuleHandle;
+typedef BasicHandle<ServiceTraits>   ServiceHandle;
 typedef BasicHandle<RegistryTraits>  RegistryKey;
 typedef BasicHandle<PenTraits>       PenHandle;
 typedef BasicHandle<BrushTraits>     BrushHandle;

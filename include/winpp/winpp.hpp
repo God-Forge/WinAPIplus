@@ -21,6 +21,7 @@
 #include <winpp/sys/registry.hpp>
 #include <winpp/sys/env.hpp>
 #include <winpp/sys/time.hpp>
+#include <winpp/sys/service.hpp>
 
 #include <winpp/ui/window.hpp>
 #include <winpp/ui/dpi.hpp>

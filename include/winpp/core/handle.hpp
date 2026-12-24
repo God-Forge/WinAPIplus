@@ -39,7 +39,8 @@ enum class HandleKind : unsigned int {
     mutex,
     semaphore,
     module,
-    service
+    service,
+    service_manager
 };
 
 namespace detail {

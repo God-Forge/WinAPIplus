@@ -379,12 +379,12 @@ C++17 及以上直接 `using std::string_view` 并 `typedef` 出 `StringView` / 
 
 ### 2.10 统一 Handle 机制（`core/handle.hpp`）
 
-- `enum class HandleKind : unsigned int`：`invalid`、`file`、`process`、`thread`、`registry`、`window`、`button`、`edit`、`list_box`、`tray_icon`、`device_context`、`pen`、`brush`、`font`、`back_buffer`，并预留 `event`、`mutex`、`semaphore`、`module`、`service`。
+- `enum class HandleKind : unsigned int`：`invalid`、`file`、`process`、`thread`、`registry`、`window`、`button`、`edit`、`list_box`、`tray_icon`、`device_context`、`pen`、`brush`、`font`、`back_buffer`、`service`、`service_manager`，并预留 `event`、`mutex`、`semaphore`、`module`。
 - `struct handle`（别名 `using Handle = handle`）：公开字段 `unsigned long long HandleID`（0 表示无效）与 `HandleKind kind`（浅层类型信息）；**不提供业务成员函数**。拷贝/移动/析构用于引用计数型 RAII：拷贝共享同一 HandleID，最后一个副本析构时释放资源并把槽位回收到复用池。
 - `WINPP_NODISCARD bool IsValid(const handle& h) noexcept`：句柄有效、表项存活且 `kind` 与表项一致。
 - `void close(handle& h) noexcept`：释放当前引用并把 h 置为无效；其他副本仍然有效。
 - 内部句柄表：所有 `InternalXXHandle` 放在同一张表中；`HandleID` 高 32 位为 generation、低 32 位为槽位下标+1。槽位按 `HandleKind` 进入各自的复用池，复用会递增 generation，因此所有存活 Handle 的 ID 唯一，过期 Handle 不会误指向新资源。
-- 类型核对：查表时同时核对 `Handle.kind` 与表项真实 `kind`，再转换为对应的 `InternalFileHandle` / `InternalProcessHandle` / `InternalRegistryHandle` / `InternalWindowHandle` / `InternalButtonHandle` / `InternalEditHandle` / `InternalListBoxHandle` / `InternalTrayIconHandle` / `InternalDcHandle` / `InternalPenHandle` / `InternalBrushHandle` / `InternalFontHandle` / `InternalBackBufferHandle`。无效或错类型返回错误码 `6`（`ERROR_INVALID_HANDLE` 语义）。
+- 类型核对：查表时同时核对 `Handle.kind` 与表项真实 `kind`，再转换为对应的 `InternalFileHandle` / `InternalProcessHandle` / `InternalRegistryHandle` / `InternalWindowHandle` / `InternalButtonHandle` / `InternalEditHandle` / `InternalListBoxHandle` / `InternalTrayIconHandle` / `InternalDcHandle` / `InternalPenHandle` / `InternalBrushHandle` / `InternalFontHandle` / `InternalBackBufferHandle` / `InternalServiceHandle` / `InternalServiceManagerHandle`。无效或错类型返回错误码 `6`（`ERROR_INVALID_HANDLE` 语义）。
 
 ## 3. 文件系统（`winpp::fs`）
 
@@ -521,6 +521,39 @@ WINPP_NODISCARD static result<handle> key::create(HKEY root, StringView subkey,
 | `NowUtc()` | — | `SystemTime` | 取 UTC 时间（`GetSystemTime`） | 声明 `include/winpp/sys/time.hpp:24` · 实现 `include/winpp/detail/time.inl:40` |
 | `NowUnixMillis()` | — | `unsigned long long` | 当前时间距 1970-01-01 的毫秒数：`GetSystemTimeAsFileTime` 的 100ns 计数除以 10000，再减去 1601→1970 的偏移；早于 1970 时返回 0 | 声明 `include/winpp/sys/time.hpp:27` · 实现 `include/winpp/detail/time.inl:46` |
 | `FormatTime(const SystemTime& t)` | `t`：时间结构 | `std::string` | 格式化为 `"YYYY-MM-DD HH:MM:SS"`（不含毫秒） | 声明 `include/winpp/sys/time.hpp:30` · 实现 `include/winpp/detail/time.inl:61` |
+
+---
+
+### 5.4 Windows 服务（`service.hpp`）
+
+服务控制管理器与服务句柄分别使用 `HandleKind::service_manager` 和 `HandleKind::service`：
+
+| 函数 | 返回 | 说明 |
+| --- | --- | --- |
+| `OpenServiceManager(unsigned long access = SC_MANAGER_CONNECT)` | `result<handle>` | 打开 SCM，返回 `service_manager` 句柄 |
+| `ServiceOpen(const handle& manager, StringView name, unsigned long access = SERVICE_QUERY_STATUS)` | `result<handle>` | 打开服务，返回 `service` 句柄 |
+| `ServiceCreate(const handle& manager, const ServiceCreateOptions& options)` | `result<handle>` | 创建服务，返回 `service` 句柄 |
+| `ServiceDelete(const handle& service)` | `result<void>` | 标记删除服务 |
+| `ServiceStart(const handle& service)` | `result<void>` | 启动服务 |
+| `ServiceControl(const handle& service, unsigned long control)` / `ServiceControl(const handle&, ServiceControlCode)` | `result<ServiceStatus>` | 发送控制码并返回状态 |
+| `ServiceStop(const handle&)` / `ServicePause(const handle&)` / `ServiceContinue(const handle&)` | `result<ServiceStatus>` | 常用控制封装 |
+| `ServiceQueryStatus(const handle& service)` | `result<ServiceStatus>` | 查询 `SERVICE_STATUS_PROCESS`（含 PID、状态、checkpoint） |
+| `ServiceQueryConfig(const handle& service)` | `result<ServiceConfig>` | 查询二进制路径、启动类型、账户、显示名等 |
+| `ServiceChangeConfig(const handle& service, const ServiceChangeOptions& options)` | `result<void>` | 修改服务配置（未设置的字段用 `SERVICE_NO_CHANGE` 或空 StringView） |
+| `ServiceGetNative(const handle& h)` | `result<SC_HANDLE>` | 取原生 SC_HANDLE（`service` / `service_manager` 均可） |
+
+数据结构与枚举：
+
+- `ServiceState`：`stopped`、`start_pending`、`stop_pending`、`running`、`continue_pending`、`pause_pending`、`paused`。
+- `ServiceStartType`：`boot`、`system`、`auto_start`、`demand`、`disabled`。
+- `ServiceErrorControl`：`ignore`、`normal`、`severe`、`critical`。
+- `ServiceControlCode`：`stop`、`pause`、`continue_service`、`interrogate`、`shutdown`、`param_change`、`netbind_add`、`netbind_remove`、`netbind_enable`、`netbind_disable`。
+- `ServiceStatus`：`state`、`service_type`、`controls_accepted`、`win32_exit_code`、`service_specific_exit_code`、`checkpoint`、`wait_hint`、`process_id`。
+- `ServiceCreateOptions`：`service_name`、`display_name`、`binary_path`、`account`、`password`、`desired_access`、`service_type`、`start_type`、`error_control`。
+- `ServiceChangeOptions`：`service_type`、`start_type`、`error_control`、`binary_path`、`load_order_group`、`account`、`password`、`display_name`（默认 `SERVICE_NO_CHANGE` 或空表示不改）。
+- `ServiceConfig`：`service_type`、`start_type`、`error_control`、`binary_path`、`load_order_group`、`dependencies`、`account`、`display_name`。
+
+所有服务函数都会核对 `Handle.kind` 与表项类型；用错 kind（例如把 `service_manager` 句柄传给 `ServiceQueryStatus`）返回错误码 6。服务操作通常需要管理员权限；创建/启动/删除服务应使用带相应 `SC_MANAGER_*`/`SERVICE_*` 权限的访问值。
 
 ---
 
