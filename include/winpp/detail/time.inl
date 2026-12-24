@@ -58,7 +58,7 @@ WINPP_INLINE unsigned long long NowUnixMillis() {
     return ms >= epoch_offset ? ms - epoch_offset : 0ull;
 }
 
-WINPP_INLINE std::string FormatTime(const SystemTime& t) {
+WINPP_INLINE String FormatTime(const SystemTime& t) {
     char buf[64];
     std::snprintf(buf, sizeof(buf), "%04u-%02u-%02u %02u:%02u:%02u",
                   static_cast<unsigned>(t.year),
@@ -67,7 +67,7 @@ WINPP_INLINE std::string FormatTime(const SystemTime& t) {
                   static_cast<unsigned>(t.hour),
                   static_cast<unsigned>(t.minute),
                   static_cast<unsigned>(t.second));
-    return std::string(buf);
+    return String(buf);
 }
 
 }  // namespace sys

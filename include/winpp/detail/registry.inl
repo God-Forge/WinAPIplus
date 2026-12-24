@@ -56,7 +56,7 @@ WINPP_INLINE result<handle> key::create(HKEY root, StringView subkey, unsigned l
     return winpp::detail::makeHandle<winpp::detail::InternalRegistryHandle>(winpp::HandleKind::registry, h);
 }
 
-WINPP_INLINE result<std::string> key::GetString(StringView name) const {
+WINPP_INLINE result<String> key::GetString(StringView name) const {
     if (!m_hKey.IsValid()) return winpp::error(6u, "key::GetString");
 
     const winpp::WideString wname(name);
@@ -155,7 +155,7 @@ WINPP_INLINE result<void> key::RemoveTree(StringView subkey) {
     return result<void>();
 }
 
-WINPP_INLINE result<std::string> GetString(const handle& h, StringView name) {
+WINPP_INLINE result<String> GetString(const handle& h, StringView name) {
     std::shared_ptr<winpp::detail::InternalRegistryHandle> p =
         winpp::detail::resolveHandle<winpp::detail::InternalRegistryHandle>(h, winpp::HandleKind::registry);
     if (!p) return winpp::error(6u, "sys::GetString");

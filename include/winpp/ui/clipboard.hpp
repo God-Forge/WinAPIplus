@@ -12,7 +12,7 @@
 namespace winpp {
 namespace ui {
 
-WINPP_NODISCARD WINPP_API result<std::string> GetClipboardText();
+WINPP_NODISCARD WINPP_API result<String> GetClipboardText();
 WINPP_NODISCARD WINPP_API result<void> SetClipboardText(StringView GetText);
 
 }  // namespace ui

@@ -15,7 +15,7 @@
 namespace winpp {
 namespace sys {
 
-WINPP_INLINE result<std::string> GetEnv(StringView name) {
+WINPP_INLINE result<String> GetEnv(StringView name) {
     const winpp::WideString wname(name);
     const DWORD need = ::GetEnvironmentVariableW(wname.c_str(), nullptr, 0);
     if (need == 0) {
@@ -50,14 +50,14 @@ WINPP_INLINE result<void> UnsetEnv(StringView name) {
     return result<void>();
 }
 
-WINPP_INLINE std::string ExpandEnv(StringView input) {
+WINPP_INLINE String ExpandEnv(StringView input) {
     const winpp::WideString win(input);
     const DWORD need = ::ExpandEnvironmentStringsW(win.c_str(), nullptr, 0);
-    if (need == 0) return std::string(input.data(), input.size());
+    if (need == 0) return String(input.data(), input.size());
 
     std::wstring buf(static_cast<std::size_t>(need), L'\0');
     const DWORD n = ::ExpandEnvironmentStringsW(win.c_str(), &buf[0], need);
-    if (n == 0) return std::string(input.data(), input.size());
+    if (n == 0) return String(input.data(), input.size());
     buf.resize(static_cast<std::size_t>(n > 0 ? n - 1 : 0));
     return winpp::ToUtf8(winpp::WStringView(buf.data(), buf.size()));
 }

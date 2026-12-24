@@ -16,13 +16,14 @@
 | CMake 4.5 构建：MinGW 三形态（含 ctest） | 3 / 3 通过 |
 | CMake 4.5 构建：MSVC 三形态（含 ctest） | 3 / 3 通过 |
 | 编译警告 | 0 |
-| 单元测试 | **70 个用例 / 243 个断言全绿** |
+| 单元测试 | **74 个用例 / 314 个断言全绿** |
 
 已实现的能力：
 
 | 层 | 内容 |
 | --- | --- |
 | 核心 | `result<T>`（含 `map` / `AndThen`）、`WINPP_TRY`、`error`、`BasicHandle`、UTF-8 ↔ UTF-16 |
+| 字符串 | `winpp::String`（别名 `string`）：UTF-8 内部存储、15 字节 SSO、移动语义、`CodePointCount` / `IsValidUtf8` / `append` / `substr` / `find` / `to_string` |
 | 文件 | `fs::open` / `ReadText` / `ReadAll` / `write` / `GetSize`、`fs::join` / `GetFullPath` / `exists` / `remove` / `GetKnownFolder` |
 | 进程 | `sys::run`（捕获 stdout/stderr）、`sys::process::spawn` / `wait` / `kill` |
 | 界面 | `ui::window` / `MessageLoop` / DPI 感知、`button` / `edit` / `ListBox`、`ShowMessageBox`、`TrayIcon` |
@@ -40,6 +41,29 @@
 | MinGW-w64 GCC | C++11 / C++17 / C++23 | 要求 GCC ≥ 11、UCRT、posix 线程模型 |
 
 分发形态：`header-only` / `static` / `shared` 三选一，同一份源码。
+
+---
+
+## 高性能 UTF-8 String
+
+库内文本返回值统一使用自有的 `winpp::String`（别名 `winpp::string`），不再依赖 `std::string` 作为返回类型；公共入参仍统一用 `winpp::StringView`（UTF-8）。
+
+```cpp
+winpp::String s = "你好";
+s += "，WinAPI++";
+std::printf("%s (%zu 字节, %zu 码点)\n",
+            s.c_str(), s.size(), s.CodePointCount());
+
+winpp::StringView v = s;              // 隐式转为只读视图，可直接传给所有 StringView 入参
+winpp::String part = s.substr(0, 6);  // 按 UTF-8 字节截取（前两个汉字）
+std::string std_s = s.to_string();    // 需要 std::string 时显式转换
+```
+
+- **UTF-8 内部存储**：连续字节缓冲，`c_str()` 保证 `'\0'` 结尾；`IsValidUtf8()` 做严格合法性检查，`CodePointCount()` 统计 Unicode 码点数。
+- **高性能**：内联 15 字节 SSO（短字符串不分配堆内存）；移动构造/赋值 O(1) 窃取缓冲；`append` 支持增长扩容并安全处理自引用（`s += s`）。
+- **兼容**：可从 `const char*` / `StringView` / `std::string` 构造；隐式转 `StringView`；支持与 `String` / `StringView` / `const char*` / `std::string` 的 `==` / `!=`；`to_string()` 显式转回 `std::string`。
+- **接口范围**：`fs::ReadText`、`fs::join`、`sys::GetEnv` / `ExpandEnv`、`sys::FormatTime`、`sys::GetCapturedStdout`、`ui::GetText` / `GetClipboardText`、`ServiceConfig` 字段、`error::message()`、`ToUtf8()` 等全部返回 `winpp::String`。
+- 入参仍是 `winpp::StringView`，所以 `std::string` 依然可以直接传给所有函数（UTF-8 内容），无需改调用方式。
 
 ---
 
@@ -349,7 +373,7 @@ include/winpp/
 ├── sys/                 process
 └── detail/              *.inl 唯一实现源
 src/                     库模式编译单元（含 handle_table.cpp）
-tests/                   单元测试（70 用例 / 243 断言）
+tests/                   单元测试（74 用例 / 314 断言）
 scripts/                 本机构建验证脚本、单文件头生成、打包与自动链接配置
 docs/                    API 参考（API.md：逐函数参数 / 返回值 / 作用 / 位置）
 third_party/             测试框架
@@ -359,7 +383,7 @@ third_party/             测试框架
 
 ## 设计要点
 
-- **兼容层**：公共 API 只写 `winpp::StringView` / `winpp::span` / `winpp::result<T>`，C++17+ 别名到标准库，C++11 用自研垫片。签名在三个标准下逐字相同。
+- **兼容层**：公共 API 只写 `winpp::String` / `winpp::StringView` / `winpp::span` / `winpp::result<T>`；`StringView` / `span` 在 C++17+ 别名到标准库，C++11 用自研垫片，签名在三个标准下逐字相同。
 - **一份实现、两种用法**：实现写在 `detail/*.inl`，header-only 时以 `inline` 贴进头文件，库模式时由 `src/*.cpp` 包含产生唯一符号。
 - **逃生通道**：通过命名空间 `GetNative` / `GetDc` / `GetObject` 取回原始 Win32 句柄（内部 `BasicHandle<Traits>` 仍可作底层轻量 RAII 使用）。
 - **不抛异常**：所有可失败操作返回 `result<T>`，`error::message()` 延迟格式化。

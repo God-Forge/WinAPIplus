@@ -35,8 +35,8 @@ namespace sys {
 
 namespace detail {
 
-inline std::string serviceWideToUtf8(const wchar_t* p) {
-    if (p == nullptr) return std::string();
+inline String serviceWideToUtf8(const wchar_t* p) {
+    if (p == nullptr) return String();
     const std::wstring w(p);
     return winpp::ToUtf8(winpp::WStringView(w.data(), w.size()));
 }

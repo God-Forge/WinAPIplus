@@ -48,7 +48,7 @@ public:
     void   close() noexcept { m_hFile.reset(); }
 
     // 读整个文件为 UTF-8 文本（自动识别 BOM）。
-    WINPP_NODISCARD result<std::string> ReadText() const;
+    WINPP_NODISCARD result<String> ReadText() const;
 
     // 读整个文件为原始字节。
     WINPP_NODISCARD result<std::vector<unsigned char> > ReadAll() const;
@@ -67,7 +67,7 @@ private:
 WINPP_NODISCARD WINPP_API result<handle> open(StringView path, access acc);
 
 // ---- 文件句柄操作（自由函数；第一参数为 HandleKind::file 的 handle）----
-WINPP_NODISCARD WINPP_API result<std::string> ReadText(const handle& h);
+WINPP_NODISCARD WINPP_API result<String> ReadText(const handle& h);
 WINPP_NODISCARD WINPP_API result<std::vector<unsigned char> > ReadAll(const handle& h);
 WINPP_NODISCARD WINPP_API result<void> write(const handle& h, StringView data);
 WINPP_NODISCARD WINPP_API result<unsigned long long> GetSize(const handle& h);

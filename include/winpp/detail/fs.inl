@@ -48,7 +48,7 @@ WINPP_INLINE result<std::vector<unsigned char> > file::ReadAll() const {
     return buf;
 }
 
-WINPP_INLINE result<std::string> file::ReadText() const {
+WINPP_INLINE result<String> file::ReadText() const {
     WINPP_TRY(raw, ReadAll());
 
     const unsigned char* p = raw.empty() ? nullptr : &raw[0];
@@ -56,7 +56,7 @@ WINPP_INLINE result<std::string> file::ReadText() const {
 
     // UTF-8 BOM
     if (n >= 3 && p[0] == 0xEF && p[1] == 0xBB && p[2] == 0xBF) {
-        return std::string(reinterpret_cast<const char*>(p + 3), n - 3);
+        return String(reinterpret_cast<const char*>(p + 3), n - 3);
     }
 
     // UTF-16 LE BOM
@@ -79,7 +79,7 @@ WINPP_INLINE result<std::string> file::ReadText() const {
         return winpp::ToUtf8(winpp::WStringView(w.data(), w.size()));
     }
 
-    return std::string(reinterpret_cast<const char*>(p), n);
+    return String(reinterpret_cast<const char*>(p), n);
 }
 
 WINPP_INLINE result<void> file::write(StringView data) {
@@ -131,7 +131,7 @@ WINPP_INLINE result<handle> open(StringView path, access acc) {
         winpp::HandleKind::file, file(h));
 }
 
-WINPP_INLINE result<std::string> ReadText(const handle& h) {
+WINPP_INLINE result<String> ReadText(const handle& h) {
     std::shared_ptr<winpp::detail::InternalFileHandle> p =
         winpp::detail::resolveHandle<winpp::detail::InternalFileHandle>(h, winpp::HandleKind::file);
     if (!p) return winpp::error(6u, "fs::ReadText");

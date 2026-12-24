@@ -201,7 +201,7 @@ C++17 及以上直接 `using std::string_view` 并 `typedef` 出 `StringView` / 
 | `BasicStringView()` | — | 空视图 | 默认构造，`data=nullptr, size=0` | `include/winpp/compat/shims.hpp:56` |
 | `BasicStringView(const CharT* s)` | `s`：以 NUL 结尾的字符串 | — | 从 C 字符串构造，自动求长度；`s` 为空指针时长度为 0 | `include/winpp/compat/shims.hpp:57` |
 | `BasicStringView(const CharT* s, size_type n)` | `s`：起始指针；`n`：长度 | — | 从指针+长度构造，不要求 NUL 结尾 | `include/winpp/compat/shims.hpp:59` |
-| `BasicStringView(const std::basic_string<...>&)` | `s`：任意 `basic_string` | — | 从 `std::string` / `std::wstring` 隐式构造 | `include/winpp/compat/shims.hpp:61` |
+| `BasicStringView(const std::basic_string<...>&)` | `s`：任意 `basic_string` | — | 从 `winpp::String` / `std::wstring` 隐式构造 | `include/winpp/compat/shims.hpp:61` |
 | `data()` | — | `const CharT*` | 底层数据指针 | `include/winpp/compat/shims.hpp:65` |
 | `size()` / `length()` | — | `size_type` | 字符数（非字节数） | `include/winpp/compat/shims.hpp:66`（`size`）· `:67`（`length`） |
 | `empty()` | — | `bool` | 是否为空 | `include/winpp/compat/shims.hpp:68` |
@@ -251,14 +251,14 @@ C++17 及以上直接 `using std::string_view` 并 `typedef` 出 `StringView` / 
 | `error()` | — | 空错误 | 默认构造：`code=0`、无 `Sys`，即「无错误」 | `include/winpp/core/error.hpp:26` |
 | `error(unsigned long c, StringView ctx = {})` | `c`：Win32 错误码；`ctx`：出错位置 | — | 从 Win32 错误码构造（隐式，便于 `return winpp::CaptureLastError(...)`） | `include/winpp/core/error.hpp:28` |
 | `error(std::error_code ec, StringView ctx = {})` | `ec`：标准错误码；`ctx`：出错位置 | — | 从 `std::error_code` 构造（`explicit`） | `include/winpp/core/error.hpp:31` |
-| `message()` | — | `std::string` | 延迟格式化为 UTF-8 人类可读消息：优先 `code`，其次 `Sys`，都没有返回空串 | `include/winpp/core/error.hpp:35` |
+| `message()` | — | `winpp::String` | 延迟格式化为 UTF-8 人类可读消息：优先 `code`，其次 `Sys`，都没有返回空串 | `include/winpp/core/error.hpp:35` |
 | `operator bool()` | — | `bool` | 是否有错误（`code != 0` 或 `Sys` 有效），`explicit` | `include/winpp/core/error.hpp:41` |
 
 ### 2.2 错误相关自由函数
 
 | 函数 | 参数 | 返回 | 作用 | 位置 |
 | --- | --- | --- | --- | --- |
-| `FormatWin32Message(unsigned long code)` | `code`：Win32 错误码 | `std::string` | 调用 `FormatMessageW` 取系统消息并转 UTF-8，去掉尾部 `\r`/`\n`；查不到时返回 `"未知错误（Win32 错误码 N）"` | 声明 `include/winpp/core/error.hpp:19` · 实现 `include/winpp/detail/error.inl:18` |
+| `FormatWin32Message(unsigned long code)` | `code`：Win32 错误码 | `winpp::String` | 调用 `FormatMessageW` 取系统消息并转 UTF-8，去掉尾部 `\r`/`\n`；查不到时返回 `"未知错误（Win32 错误码 N）"` | 声明 `include/winpp/core/error.hpp:19` · 实现 `include/winpp/detail/error.inl:18` |
 | `CaptureLastError(StringView context = {})` | `context`：出错位置标签 | `winpp::error` | 读取当前线程 `GetLastError()` 并封装成 `error`，`noexcept` | 声明 `include/winpp/core/error.hpp:47` · 实现 `include/winpp/detail/error.inl:40` |
 | `IsNotFound(const error& e)` | `e`：错误对象 | `bool` | 判定是否为 `ERROR_FILE_NOT_FOUND`（2） | `include/winpp/core/error.hpp:50` |
 | `IsAccessDenied(const error& e)` | `e`：错误对象 | `bool` | 判定是否为 `ERROR_ACCESS_DENIED`（5） | `include/winpp/core/error.hpp:51` |
@@ -364,11 +364,32 @@ C++17 及以上直接 `using std::string_view` 并 `typedef` 出 `StringView` / 
 | `FontHandle` | `BasicHandle<FontTraits>` | `include/winpp/core/traits.hpp:94` |
 | `BitmapHandle` | `BasicHandle<BitmapTraits>` | `include/winpp/core/traits.hpp:95` |
 
-### 2.9 字符串转换（`string.hpp`）
+### 2.9 字符串与转换（`string.hpp`）
+
+#### `winpp::String`（别名 `winpp::string`）
+
+UTF-8 高性能字符串类，公共 API 的文本返回值统一使用它（入参仍用 `StringView`）：
+
+- **内部存储**：始终以 UTF-8 字节连续存储，`c_str()` 保证以 `'\0'` 结尾；`size()`/`length()` 返回字节数，`CodePointCount()` 返回 Unicode 码点数，`IsValidUtf8()` 做严格 UTF-8 合法性检查。
+- **SSO + 移动语义**：内联 15 字节短字符串免堆分配；移动构造/赋值 O(1) 窃取堆缓冲；`append` 用 `memmove` 安全处理自追加（如 `s += s`）。
+- **常用操作**：构造自 `const char*` / `StringView` / `std::string`、拷贝/移动、`append` / `operator+=` / `push_back`、`reserve` / `shrink_to_fit` / `resize` / `clear`、`substr` / `find` / `compare`、`to_string()` 转回 `std::string`。
+- **互操作**：隐式转换为 `StringView`（可直接传给所有 `StringView` 入参），支持与 `String` / `StringView` / `const char*` / `std::string` 的 `==` / `!=` 比较。
+- **注意**：构造/赋值不校验 UTF-8（避免热路径开销），需要校验时调用 `IsValidUtf8()`；`std::string` 构造为 `explicit`，避免与 `StringView` 隐式转换产生歧义。
+
+```cpp
+winpp::String s = "你好";
+s += "，WinAPI++";
+s.CodePointCount();                 // Unicode 码点数
+winpp::StringView v = s;            // 隐式转为视图
+winpp::String part = s.substr(0, 6); // 按字节截取：前两个汉字
+std::string std_s = s.to_string();   // 需要 std::string 时显式转换
+```
+
+#### 转换函数与 WideString
 
 | 函数/成员 | 参数 | 返回 | 作用 | 位置 |
 | --- | --- | --- | --- | --- |
-| `ToUtf8(WStringView w)` | `w`：UTF-16 宽字符串视图 | `std::string` | 用 `WideCharToMultiByte(CP_UTF8)` 转 UTF-8；空输入或转换失败返回空串 | 声明 `include/winpp/core/string.hpp:15` · 实现 `include/winpp/detail/string.inl:17` |
+| `ToUtf8(WStringView w)` | `w`：UTF-16 宽字符串视图 | `winpp::String` | 用 `WideCharToMultiByte(CP_UTF8)` 转 UTF-8；空输入或转换失败返回空串 | 声明 `include/winpp/core/string.hpp` · 实现 `include/winpp/detail/string.inl` |
 | `ToWide(StringView u8)` | `u8`：UTF-8 字符串视图 | `std::wstring` | 用 `MultiByteToWideChar(CP_UTF8)` 转 UTF-16；空输入或转换失败返回空串 | 声明 `include/winpp/core/string.hpp:16` · 实现 `include/winpp/detail/string.inl:34` |
 | `WideString(StringView u8)` | `u8`：UTF-8 文本 | — | 轻量适配器构造，内部完成一次 UTF-8 → UTF-16 转换并持有结果 | `include/winpp/core/string.hpp:22` |
 | `c_str()` | — | `const wchar_t*` | 取转换结果的 NUL 结尾指针，生命周期跟随 `WideString` 对象 | `include/winpp/core/string.hpp:24` |
@@ -412,7 +433,7 @@ WINPP_NODISCARD WINPP_API result<handle> open(StringView path, access acc);
 
 | 函数 | 返回 | 说明 |
 | --- | --- | --- |
-| `ReadText(const handle& h)` | `result<std::string>` | 读整个文件为 UTF-8 文本（自动识别 BOM） |
+| `ReadText(const handle& h)` | `result<winpp::String>` | 读整个文件为 UTF-8 文本（自动识别 BOM） |
 | `ReadAll(const handle& h)` | `result<std::vector<unsigned char>>` | 读整个文件为原始字节 |
 | `write(const handle& h, StringView data)` | `result<void>` | 写入 UTF-8 文本 |
 | `GetSize(const handle& h)` | `result<unsigned long long>` | 文件大小 |
@@ -454,8 +475,8 @@ WINPP_NODISCARD static result<handle> spawn(const ProcessOptions& opts);
 | --- | --- | --- |
 | `wait(const handle& p)` | `result<unsigned long>` | 等待退出并取退出码 |
 | `kill(const handle& p, unsigned long exit_code = 1)` | `result<void>` | 终止进程 |
-| `GetCapturedStdout(const handle& p)` | `result<std::string>` | spawn 时捕获的 stdout |
-| `GetCapturedStderr(const handle& p)` | `result<std::string>` | spawn 时捕获的 stderr |
+| `GetCapturedStdout(const handle& p)` | `result<winpp::String>` | spawn 时捕获的 stdout |
+| `GetCapturedStderr(const handle& p)` | `result<winpp::String>` | spawn 时捕获的 stderr |
 | `GetNative(const handle& p)` | `result<HANDLE>` | 取进程原生 HANDLE |
 
 以上函数均核对 `HandleKind::process`。
@@ -483,7 +504,7 @@ WINPP_NODISCARD static result<handle> key::create(HKEY root, StringView subkey,
 
 | 函数 | 返回 |
 | --- | --- |
-| `GetString(const handle& h, StringView name)` | `result<std::string>` |
+| `GetString(const handle& h, StringView name)` | `result<winpp::String>` |
 | `GetDword(const handle& h, StringView name)` | `result<unsigned long>` |
 | `SetString(const handle& h, StringView name, StringView value)` | `result<void>` |
 | `SetDword(const handle& h, StringView name, unsigned long value)` | `result<void>` |
@@ -496,10 +517,10 @@ WINPP_NODISCARD static result<handle> key::create(HKEY root, StringView subkey,
 
 | 函数 | 参数 | 返回 | 作用 | 位置 |
 | --- | --- | --- | --- | --- |
-| `GetEnv(StringView name)` | `name`：变量名 | `result<std::string>` | 读取环境变量为 UTF-8；不存在时返回 `error(203, "GetEnvironmentVariableW")`（`ERROR_ENVVAR_NOT_FOUND`），其他失败用 `CaptureLastError` | 声明 `include/winpp/sys/env.hpp:15` · 实现 `include/winpp/detail/env.inl:18` |
+| `GetEnv(StringView name)` | `name`：变量名 | `result<winpp::String>` | 读取环境变量为 UTF-8；不存在时返回 `error(203, "GetEnvironmentVariableW")`（`ERROR_ENVVAR_NOT_FOUND`），其他失败用 `CaptureLastError` | 声明 `include/winpp/sys/env.hpp:15` · 实现 `include/winpp/detail/env.inl:18` |
 | `SetEnv(StringView name, StringView value)` | `name`：变量名；`value`：变量值 | `result<void>` | 设置当前进程环境变量（`SetEnvironmentVariableW`） | 声明 `include/winpp/sys/env.hpp:16` · 实现 `include/winpp/detail/env.inl:36` |
 | `UnsetEnv(StringView name)` | `name`：变量名 | `result<void>` | 删除环境变量（传 `nullptr` 给 `SetEnvironmentVariableW`） | 声明 `include/winpp/sys/env.hpp:17` · 实现 `include/winpp/detail/env.inl:45` |
-| `ExpandEnv(StringView input)` | `input`：含 `%VAR%` 的文本 | `std::string` | 用 `ExpandEnvironmentStringsW` 展开 `%VAR%` 引用并转 UTF-8；失败时原样返回输入 | 声明 `include/winpp/sys/env.hpp:20` · 实现 `include/winpp/detail/env.inl:53` |
+| `ExpandEnv(StringView input)` | `input`：含 `%VAR%` 的文本 | `winpp::String` | 用 `ExpandEnvironmentStringsW` 展开 `%VAR%` 引用并转 UTF-8；失败时原样返回输入 | 声明 `include/winpp/sys/env.hpp:20` · 实现 `include/winpp/detail/env.inl:53` |
 
 ### 5.3 时间（`time.hpp`）
 
@@ -520,7 +541,7 @@ WINPP_NODISCARD static result<handle> key::create(HKEY root, StringView subkey,
 | `NowLocal()` | — | `SystemTime` | 取本地时间（`GetLocalTime`） | 声明 `include/winpp/sys/time.hpp:23` · 实现 `include/winpp/detail/time.inl:34` |
 | `NowUtc()` | — | `SystemTime` | 取 UTC 时间（`GetSystemTime`） | 声明 `include/winpp/sys/time.hpp:24` · 实现 `include/winpp/detail/time.inl:40` |
 | `NowUnixMillis()` | — | `unsigned long long` | 当前时间距 1970-01-01 的毫秒数：`GetSystemTimeAsFileTime` 的 100ns 计数除以 10000，再减去 1601→1970 的偏移；早于 1970 时返回 0 | 声明 `include/winpp/sys/time.hpp:27` · 实现 `include/winpp/detail/time.inl:46` |
-| `FormatTime(const SystemTime& t)` | `t`：时间结构 | `std::string` | 格式化为 `"YYYY-MM-DD HH:MM:SS"`（不含毫秒） | 声明 `include/winpp/sys/time.hpp:30` · 实现 `include/winpp/detail/time.inl:61` |
+| `FormatTime(const SystemTime& t)` | `t`：时间结构 | `winpp::String` | 格式化为 `"YYYY-MM-DD HH:MM:SS"`（不含毫秒） | 声明 `include/winpp/sys/time.hpp:30` · 实现 `include/winpp/detail/time.inl:61` |
 
 ---
 
@@ -626,11 +647,11 @@ inline int ShowMessageBox(HWND owner, StringView text, StringView caption,
 | `result<int> run(const handle& h)` | 窗口局部消息循环 |
 | `result<HWND> GetNative(const handle& h)` | 取窗口/控件 HWND |
 | `result<void> SetText(const handle& h, StringView text)` | 控件文本 |
-| `result<std::string> GetText(const handle& h)` | 控件文本 |
+| `result<winpp::String> GetText(const handle& h)` | 控件文本 |
 | `result<void> SetEnabled(const handle& h, bool on)` | 启用/禁用控件 |
 | `result<void> AddItem(const handle& h, StringView text)` | ListBox 加项 |
 | `result<int> GetCount(const handle& h)` | ListBox 项数 |
-| `result<std::string> GetItem(const handle& h, int index)` | ListBox 取项 |
+| `result<winpp::String> GetItem(const handle& h, int index)` | ListBox 取项 |
 | `result<int> GetSelection(const handle& h)` | ListBox 当前选中 |
 | `result<void> SetSelection(const handle& h, int index)` | ListBox 设置选中 |
 

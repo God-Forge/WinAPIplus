@@ -14,7 +14,7 @@ int main() {
     // ---- UTF-8 ↔ UTF-16 ----
     const std::string utf8 = "你好，WinAPI++";
     std::wstring wide = winpp::ToWide(utf8);
-    std::string back = winpp::ToUtf8(winpp::WStringView(wide.data(), wide.size()));
+    winpp::String back = winpp::ToUtf8(winpp::WStringView(wide.data(), wide.size()));
     std::printf("ToWide size=%u, ToUtf8 back=%s\n",
                 (unsigned)wide.size(), back.c_str());
 

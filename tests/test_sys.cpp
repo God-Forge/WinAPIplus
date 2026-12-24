@@ -66,7 +66,7 @@ WINPP_TEST_CASE("环境变量：设置、读取、删除") {
 
 WINPP_TEST_CASE("环境变量：ExpandEnv 展开引用") {
     WINPP_CHECK(static_cast<bool>(winpp::sys::SetEnv("WINPP_EXPAND_BASE", "D:\\demo")));
-    const std::string r = winpp::sys::ExpandEnv("%WINPP_EXPAND_BASE%\\file.txt");
+    const winpp::String r = winpp::sys::ExpandEnv("%WINPP_EXPAND_BASE%\\file.txt");
     WINPP_CHECK_EQ(r, std::string("D:\\demo\\file.txt"));
     WINPP_CHECK(static_cast<bool>(winpp::sys::UnsetEnv("WINPP_EXPAND_BASE")));
 }
@@ -80,7 +80,7 @@ WINPP_TEST_CASE("时间：本地时间合理") {
     WINPP_CHECK(t.month >= 1 && t.month <= 12);
     WINPP_CHECK(t.day >= 1 && t.day <= 31);
 
-    const std::string s = winpp::sys::FormatTime(t);
+    const winpp::String s = winpp::sys::FormatTime(t);
     WINPP_CHECK_EQ(s.size(), 19u);
 }
 

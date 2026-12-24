@@ -44,8 +44,8 @@ WINPP_INLINE result<pipe_pair> make_pipe() {
     return p;
 }
 
-WINPP_INLINE std::string drain(HANDLE h) {
-    std::string out;
+WINPP_INLINE String drain(HANDLE h) {
+    String out;
     char buf[4096];
     DWORD n = 0;
     while (::ReadFile(h, buf, sizeof(buf), &n, nullptr) && n > 0) {
@@ -223,8 +223,8 @@ WINPP_INLINE void process::kill(unsigned long exit_code) noexcept {
     if (m_hProcess != nullptr) ::TerminateProcess(m_hProcess, static_cast<UINT>(exit_code));
 }
 
-WINPP_INLINE const std::string& process::GetCapturedStdout() const noexcept { return m_strOut; }
-WINPP_INLINE const std::string& process::GetCapturedStderr() const noexcept { return m_strErr; }
+WINPP_INLINE const String& process::GetCapturedStdout() const noexcept { return m_strOut; }
+WINPP_INLINE const String& process::GetCapturedStderr() const noexcept { return m_strErr; }
 
 WINPP_INLINE result<unsigned long> wait(const handle& h) {
     std::shared_ptr<winpp::detail::InternalProcessHandle> p =
@@ -241,14 +241,14 @@ WINPP_INLINE result<void> kill(const handle& h, unsigned long exit_code) {
     return result<void>();
 }
 
-WINPP_INLINE result<std::string> GetCapturedStdout(const handle& h) {
+WINPP_INLINE result<String> GetCapturedStdout(const handle& h) {
     std::shared_ptr<winpp::detail::InternalProcessHandle> p =
         winpp::detail::resolveHandle<winpp::detail::InternalProcessHandle>(h, winpp::HandleKind::process);
     if (!p) return winpp::error(6u, "sys::GetCapturedStdout");
     return p->m_process.GetCapturedStdout();
 }
 
-WINPP_INLINE result<std::string> GetCapturedStderr(const handle& h) {
+WINPP_INLINE result<String> GetCapturedStderr(const handle& h) {
     std::shared_ptr<winpp::detail::InternalProcessHandle> p =
         winpp::detail::resolveHandle<winpp::detail::InternalProcessHandle>(h, winpp::HandleKind::process);
     if (!p) return winpp::error(6u, "sys::GetCapturedStderr");

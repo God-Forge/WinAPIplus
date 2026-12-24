@@ -9,6 +9,7 @@
 #include <winpp/compat/config.hpp>
 #include <winpp/compat/export.hpp>
 #include <winpp/compat/shims.hpp>
+#include <winpp/core/string.hpp>
 
 #include <string>
 #include <system_error>
@@ -16,7 +17,7 @@
 namespace winpp {
 
 // 把 Win32 错误码格式化成 UTF-8 消息。
-WINPP_NODISCARD WINPP_API std::string FormatWin32Message(unsigned long code);
+WINPP_NODISCARD WINPP_API String FormatWin32Message(unsigned long code);
 
 struct error {
     unsigned long   code    = 0;   // Win32 错误码（0 表示无 Win32 来源）
@@ -32,10 +33,10 @@ struct error {
         : Sys(ec), context(ctx) {}
 
     // 延迟格式化：调用时才展开成人类可读消息。
-    WINPP_NODISCARD std::string message() const {
+    WINPP_NODISCARD String message() const {
         if (code != 0) return FormatWin32Message(code);
-        if (Sys) return Sys.message();
-        return std::string();
+        if (Sys) return String(Sys.message());
+        return String();
     }
 
     explicit operator bool() const noexcept {

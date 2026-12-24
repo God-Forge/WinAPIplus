@@ -16,7 +16,7 @@
 namespace winpp {
 namespace ui {
 
-WINPP_INLINE result<std::string> GetClipboardText() {
+WINPP_INLINE result<String> GetClipboardText() {
     if (!::OpenClipboard(nullptr)) return winpp::CaptureLastError("OpenClipboard");
 
     HANDLE h = ::GetClipboardData(CF_UNICODETEXT);
@@ -31,7 +31,7 @@ WINPP_INLINE result<std::string> GetClipboardText() {
         return winpp::CaptureLastError("GlobalLock");
     }
 
-    const std::string result = winpp::ToUtf8(winpp::WStringView(p));
+    const String result = winpp::ToUtf8(winpp::WStringView(p));
     ::GlobalUnlock(h);
     ::CloseClipboard();
     return result;

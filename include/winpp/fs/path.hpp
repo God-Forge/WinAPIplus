@@ -13,10 +13,10 @@ namespace winpp {
 namespace fs {
 
 // 拼接两段路径，自动补反斜杠；b 为绝对路径时直接返回 b。
-WINPP_NODISCARD WINPP_API std::string join(StringView a, StringView b);
+WINPP_NODISCARD WINPP_API String join(StringView a, StringView b);
 
 // 展开为绝对路径（GetFullPathNameW）。
-WINPP_NODISCARD WINPP_API result<std::string> GetFullPath(StringView p);
+WINPP_NODISCARD WINPP_API result<String> GetFullPath(StringView p);
 
 // 文件或目录是否存在。
 WINPP_NODISCARD WINPP_API bool exists(StringView p);
@@ -25,7 +25,7 @@ WINPP_NODISCARD WINPP_API bool exists(StringView p);
 WINPP_NODISCARD WINPP_API result<void> remove(StringView p);
 
 // 取系统已知文件夹（CSIDL_APPDATA / CSIDL_LOCAL_APPDATA / CSIDL_PROFILE 等）。
-WINPP_NODISCARD WINPP_API result<std::string> GetKnownFolder(int csidl);
+WINPP_NODISCARD WINPP_API result<String> GetKnownFolder(int csidl);
 
 }  // namespace fs
 }  // namespace winpp

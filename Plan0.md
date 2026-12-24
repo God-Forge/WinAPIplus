@@ -481,26 +481,41 @@ typedef basic_handle<registry_traits> registry_key;
 
 > C++11 用 `typedef` 而非 `using` 别名？——**不必**。`using` 别名是 C++11 就有的特性，放心用。这里写 `typedef` 只是为了提醒自己：**C++14 的 `auto` 返回类型推导、泛型 lambda、`std::make_unique` 一律禁用**。
 
-### 6.4 字符串：UTF-8 与 UTF-16 的唯一交界
+### 6.4 字符串：自有 UTF-8 `String` 与 UTF-16 的唯一交界
 
 ```cpp
 namespace winpp {
 
-std::string  to_utf8(wstring_view w);
-std::wstring to_wide(string_view u8);
+class String {                 // 别名 string；公共文本返回值统一使用它
+public:
+    String();                  // 空串（SSO）
+    String(const char* s);
+    String(StringView v);
+    explicit String(const std::string& s);
+
+    const char* c_str() const noexcept;   // 始终 NUL 结尾
+    std::size_t size() const noexcept;    // UTF-8 字节数
+    std::size_t CodePointCount() const noexcept; // Unicode 码点数
+    bool IsValidUtf8() const noexcept;
+    void append(StringView v);
+    String substr(std::size_t pos, std::size_t n = npos) const;
+    std::string to_string() const;        // 显式转回 std::string
+    operator StringView() const noexcept; // 可传给所有入参为 StringView 的 API
+    // 拷贝/移动/operator+=/find/compare ...
+};
+
+WINPP_NODISCARD String ToUtf8(WStringView w);
+WINPP_NODISCARD std::wstring ToWide(StringView u8);
 
 // 轻量适配器：UTF-8 → wchar_t*，调用点不必写 .c_str()
-class wide_string {
-public:
-    wide_string(string_view u8);
-    const wchar_t* c_str() const noexcept;
-    operator const wchar_t*() const noexcept;   // 可直接传给 Win32
-};
+class WideString { ... };
 
 }
 ```
 
-- **规则**：公开 API 字符串入参一律 `string_view`（UTF-8），返回值一律 `std::string`（UTF-8）。
+- **规则**：公开 API 字符串入参一律 `StringView`（UTF-8），返回值一律 `String`（UTF-8）；`std::string` 仍可隐式转为 `StringView` 作为入参，但库返回不再依赖 `std::string`。
+- **高性能设计**：内部为连续 UTF-8 字节缓冲；SSO 内联 15 字节，短串零堆分配；移动 O(1) 窃取；append 使用 `memmove` 处理自引用；`CodePointCount()` 用字节扫描统计码点，`IsValidUtf8()` 做严格合法性检查。
+- **兼容性**：`String` 隐式转换为 `StringView`，并支持与 `StringView` / `const char*` / `std::string` 的 `==` / `!=` 比较；`ToUtf8()` 返回 `String`，需要 `std::string` 时调用 `to_string()`。
 - `wstring_view` 与 `string_view` 一样由 `compat/shims.hpp` 提供：C++17+ 别名到标准库，C++11/14 为自研视图。因此上面的签名在三档标准下**逐字相同**。
 
 ### 6.5 窗口与消息

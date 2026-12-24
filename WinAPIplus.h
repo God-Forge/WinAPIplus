@@ -274,6 +274,577 @@ private:
 
 
 // ============================================================
+// 来源: include/winpp/core/string.hpp
+// ============================================================
+// WinAPI++ 字符串：UTF-8 高性能字符串类 + UTF-8 <-> UTF-16 转换
+//
+// 约定：
+//   - 公共 API 入参统一用 StringView（UTF-8，非拥有视图）；
+//   - 公共 API 返回的文本统一用 winpp::String（UTF-8，拥有内存）；
+//   - 内部与 Win32 交界处统一转 UTF-16 后调用 W 版 API。
+
+
+#include <cstddef>
+#include <string>
+
+namespace winpp {
+
+// 高性能 UTF-8 字符串：
+//   - 内部始终以 UTF-8 字节存储，保证 c_str() 以 '\0' 结尾；
+//   - 短字符串优化（SSO，内联 15 字节），短文本不分配堆内存；
+//   - 拷贝按值复制、移动为 O(1) 指针窃取；append 采用 memmove 处理自引用；
+//   - size()/length() 为 UTF-8 字节数（与 StringView 一致），
+//     CodePointCount() 为 Unicode 码点数（UTF-8 感知）。
+class WINPP_API String {
+public:
+    typedef char value_type;
+    typedef std::size_t size_type;
+    static const size_type npos = static_cast<size_type>(-1);
+
+    String() noexcept;
+    String(const char* s);
+    String(const char* s, size_type n);
+    String(StringView v);
+    explicit String(const std::string& s);
+    String(const String& other);
+    String(String&& other) noexcept;
+    ~String() noexcept;
+
+    String& operator=(const String& other);
+    String& operator=(String&& other) noexcept;
+    String& operator=(const char* s);
+    String& operator=(StringView v);
+    String& operator=(const std::string& s);
+
+    // 访问
+    const char* c_str() const noexcept { return m_data; }
+    const char* data() const noexcept { return m_data; }
+    char* data() noexcept { return m_data; }
+    size_type size() const noexcept { return m_size; }
+    size_type length() const noexcept { return m_size; }
+    bool empty() const noexcept { return m_size == 0; }
+    size_type capacity() const noexcept { return m_capacity; }
+    size_type CodePointCount() const noexcept;
+    bool IsValidUtf8() const noexcept;
+    std::string to_string() const;
+    StringView view() const noexcept { return StringView(m_data, m_size); }
+    operator StringView() const noexcept { return view(); }
+    char& operator[](size_type i) noexcept { return m_data[i]; }
+    const char& operator[](size_type i) const noexcept { return m_data[i]; }
+    const char* begin() const noexcept { return m_data; }
+    const char* end() const noexcept { return m_data + m_size; }
+
+    // 修改
+    void clear() noexcept;
+    void reserve(size_type cap);
+    void shrink_to_fit();
+    void resize(size_type n, char ch = '\0');
+    void append(const char* s, size_type n);
+    void append(StringView v);
+    void append(const char* s);
+    void append(char ch);
+    void append(const std::string& s);
+    void push_back(char ch) { append(ch); }
+    String& operator+=(const String& o);
+    String& operator+=(StringView v);
+    String& operator+=(const char* s);
+    String& operator+=(char ch);
+    String& operator+=(const std::string& s);
+
+    // 查询/截取（位置与长度均按 UTF-8 字节计）
+    String substr(size_type pos = 0, size_type n = npos) const;
+    size_type find(StringView s, size_type pos = 0) const noexcept;
+    size_type find(char ch, size_type pos = 0) const noexcept;
+    int compare(StringView s) const noexcept;
+    void swap(String& other) noexcept;
+
+private:
+    static const size_type kSsoCapacity = 15;
+    char* m_data;
+    size_type m_size;
+    size_type m_capacity;
+    char m_small[kSsoCapacity + 1];
+
+    bool IsHeap() const noexcept { return m_data != m_small; }
+    void InitEmpty() noexcept;
+    void Release() noexcept;
+    void Ensure(size_type needed);
+    void Assign(const char* s, size_type n);
+};
+
+using string = String;
+
+// 比较运算（同时支持 String / StringView / const char* / std::string）
+inline bool operator==(const String& a, const String& b) noexcept { return a.compare(b.view()) == 0; }
+inline bool operator!=(const String& a, const String& b) noexcept { return !(a == b); }
+inline bool operator==(const String& a, StringView b) noexcept { return a.compare(b) == 0; }
+inline bool operator!=(const String& a, StringView b) noexcept { return !(a == b); }
+inline bool operator==(StringView a, const String& b) noexcept { return b.compare(a) == 0; }
+inline bool operator!=(StringView a, const String& b) noexcept { return !(a == b); }
+inline bool operator==(const String& a, const char* b) noexcept { return a.compare(StringView(b)) == 0; }
+inline bool operator!=(const String& a, const char* b) noexcept { return !(a == b); }
+inline bool operator==(const char* a, const String& b) noexcept { return b.compare(StringView(a)) == 0; }
+inline bool operator!=(const char* a, const String& b) noexcept { return !(a == b); }
+inline bool operator==(const String& a, const std::string& b) noexcept { return a.compare(StringView(b.data(), b.size())) == 0; }
+inline bool operator!=(const String& a, const std::string& b) noexcept { return !(a == b); }
+inline bool operator==(const std::string& a, const String& b) noexcept { return b.compare(StringView(a.data(), a.size())) == 0; }
+inline bool operator!=(const std::string& a, const String& b) noexcept { return !(a == b); }
+
+WINPP_NODISCARD WINPP_API String ToUtf8(WStringView w);
+WINPP_NODISCARD WINPP_API std::wstring ToWide(StringView u8);
+
+// 轻量适配器：把 UTF-8 临时转成 wchar_t*，调用点不必写 .c_str()。
+// 注意：它持有转换结果，生命周期跟随自身；不要保存 c_str() 到对象销毁之后。
+class WideString {
+public:
+    explicit WideString(StringView u8) : buf_(ToWide(u8)) {}
+
+    const wchar_t* c_str() const noexcept { return buf_.c_str(); }
+    operator const wchar_t*() const noexcept { return buf_.c_str(); }
+
+    const std::wstring& str() const noexcept { return buf_; }
+
+private:
+    std::wstring buf_;
+};
+
+}  // namespace winpp
+
+#if defined(WINPP_HEADER_ONLY)
+
+// ============================================================
+// 来源: include/winpp/detail/string.inl
+// ============================================================
+// 唯一实现源：String（UTF-8，SSO）+ UTF-8 <-> UTF-16 转换
+// header-only 模式由 string.hpp 尾部 include；库模式由 src/string.cpp include。
+
+#ifndef WIN32_LEAN_AND_MEAN
+#  define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#  define NOMINMAX
+#endif
+#include <windows.h>
+
+#include <cstdint>
+#include <cstring>
+#include <new>
+#include <string>
+
+namespace winpp {
+
+// ---------------------------------------------------------------
+// 构造/析构/赋值
+// ---------------------------------------------------------------
+WINPP_INLINE String::String() noexcept {
+    InitEmpty();
+}
+
+WINPP_INLINE String::String(const char* s) {
+    InitEmpty();
+    if (s != nullptr) Assign(s, std::strlen(s));
+}
+
+WINPP_INLINE String::String(const char* s, size_type n) {
+    InitEmpty();
+    Assign(s, n);
+}
+
+WINPP_INLINE String::String(StringView v) {
+    InitEmpty();
+    Assign(v.data(), v.size());
+}
+
+WINPP_INLINE String::String(const std::string& s) {
+    InitEmpty();
+    Assign(s.data(), s.size());
+}
+
+WINPP_INLINE String::String(const String& other) {
+    InitEmpty();
+    Assign(other.m_data, other.m_size);
+}
+
+WINPP_INLINE String::String(String&& other) noexcept {
+    if (other.IsHeap()) {
+        m_data = other.m_data;
+        m_size = other.m_size;
+        m_capacity = other.m_capacity;
+        other.InitEmpty();
+    } else {
+        InitEmpty();
+        if (other.m_size != 0) {
+            std::memcpy(m_small, other.m_small, other.m_size + 1);
+            m_size = other.m_size;
+        }
+        other.m_size = 0;
+        other.m_small[0] = '\0';
+    }
+}
+
+WINPP_INLINE String::~String() noexcept {
+    if (IsHeap()) delete[] m_data;
+}
+
+WINPP_INLINE String& String::operator=(const String& other) {
+    if (this != &other) Assign(other.m_data, other.m_size);
+    return *this;
+}
+
+WINPP_INLINE String& String::operator=(String&& other) noexcept {
+    if (this != &other) {
+        if (other.IsHeap()) {
+            if (IsHeap()) delete[] m_data;
+            m_data = other.m_data;
+            m_size = other.m_size;
+            m_capacity = other.m_capacity;
+            other.InitEmpty();
+        } else {
+            if (IsHeap()) delete[] m_data;
+            m_data = m_small;
+            m_capacity = kSsoCapacity;
+            m_size = 0;
+            m_small[0] = '\0';
+            if (other.m_size != 0) {
+                std::memcpy(m_small, other.m_small, other.m_size + 1);
+                m_size = other.m_size;
+            }
+            other.m_size = 0;
+            other.m_small[0] = '\0';
+        }
+    }
+    return *this;
+}
+
+WINPP_INLINE String& String::operator=(const char* s) {
+    if (s == nullptr) Assign(nullptr, 0);
+    else Assign(s, std::strlen(s));
+    return *this;
+}
+
+WINPP_INLINE String& String::operator=(StringView v) {
+    Assign(v.data(), v.size());
+    return *this;
+}
+
+WINPP_INLINE String& String::operator=(const std::string& s) {
+    Assign(s.data(), s.size());
+    return *this;
+}
+
+// ---------------------------------------------------------------
+// 内部存储管理
+// ---------------------------------------------------------------
+WINPP_INLINE void String::InitEmpty() noexcept {
+    m_data = m_small;
+    m_size = 0;
+    m_capacity = kSsoCapacity;
+    m_small[0] = '\0';
+}
+
+WINPP_INLINE void String::Release() noexcept {
+    if (IsHeap()) delete[] m_data;
+    InitEmpty();
+}
+
+WINPP_INLINE void String::Ensure(size_type needed) {
+    if (needed <= m_capacity) return;
+
+    size_type newCap = m_capacity * 2;
+    if (newCap < needed) newCap = needed;
+    if (newCap < m_capacity) newCap = needed;  // 溢出保护
+
+    char* nb = new char[newCap + 1];
+    std::memcpy(nb, m_data, m_size + 1);  // 含结尾 '\0'
+    if (IsHeap()) delete[] m_data;
+    m_data = nb;
+    m_capacity = newCap;
+}
+
+WINPP_INLINE void String::Assign(const char* s, size_type n) {
+    if (s == nullptr) n = 0;
+
+    // 处理源缓冲区位于自身范围内的自赋值/子串赋值
+    size_type offset = 0;
+    bool overlap = false;
+    if (n != 0) {
+        const std::uintptr_t src = reinterpret_cast<std::uintptr_t>(s);
+        const std::uintptr_t beg = reinterpret_cast<std::uintptr_t>(m_data);
+        if (src >= beg && src < beg + m_size) {
+            overlap = true;
+            offset = static_cast<size_type>(src - beg);
+        }
+    }
+
+    if (n > m_capacity) {
+        char* nb = new char[n + 1];
+        if (n != 0) {
+            if (overlap) std::memcpy(nb, m_data + offset, n);
+            else std::memcpy(nb, s, n);
+        }
+        nb[n] = '\0';
+        if (IsHeap()) delete[] m_data;
+        m_data = nb;
+        m_capacity = n;
+    } else {
+        if (n != 0) std::memmove(m_data, s, n);
+        m_data[n] = '\0';
+    }
+    m_size = n;
+}
+
+// ---------------------------------------------------------------
+// 访问与 UTF-8 感知
+// ---------------------------------------------------------------
+WINPP_INLINE String::size_type String::CodePointCount() const noexcept {
+    size_type count = 0;
+    for (size_type i = 0; i < m_size; ++i) {
+        if ((static_cast<unsigned char>(m_data[i]) & 0xC0u) != 0x80u) ++count;
+    }
+    return count;
+}
+
+WINPP_INLINE bool String::IsValidUtf8() const noexcept {
+    const unsigned char* p = reinterpret_cast<const unsigned char*>(m_data);
+    size_type i = 0;
+    while (i < m_size) {
+        const unsigned char c = p[i];
+        if (c < 0x80u) { ++i; continue; }
+
+        size_type need = 0;
+        unsigned int cp = 0;
+        if ((c & 0xE0u) == 0xC0u) {
+            need = 1;
+            cp = c & 0x1Fu;
+            if (cp < 2u) return false;  // overlong
+        } else if ((c & 0xF0u) == 0xE0u) {
+            need = 2;
+            cp = c & 0x0Fu;
+        } else if ((c & 0xF8u) == 0xF0u) {
+            need = 3;
+            cp = c & 0x07u;
+            if (cp > 4u) return false;  // > U+10FFFF
+        } else {
+            return false;  // continuation byte or invalid lead
+        }
+
+        if (i + need >= m_size) return false;
+        for (size_type j = 1; j <= need; ++j) {
+            const unsigned char b = p[i + j];
+            if ((b & 0xC0u) != 0x80u) return false;
+            cp = (cp << 6) | (b & 0x3Fu);
+        }
+        if (need == 2 && cp < 0x800u) return false;
+        if (need == 3 && cp < 0x10000u) return false;
+        if (cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu)) return false;
+
+        i += need + 1;
+    }
+    return true;
+}
+
+WINPP_INLINE std::string String::to_string() const {
+    return std::string(m_data, m_size);
+}
+
+// ---------------------------------------------------------------
+// 修改操作
+// ---------------------------------------------------------------
+WINPP_INLINE void String::clear() noexcept {
+    m_size = 0;
+    m_data[0] = '\0';
+}
+
+WINPP_INLINE void String::reserve(size_type cap) {
+    if (cap <= m_capacity) return;
+    char* nb = new char[cap + 1];
+    std::memcpy(nb, m_data, m_size + 1);
+    if (IsHeap()) delete[] m_data;
+    m_data = nb;
+    m_capacity = cap;
+}
+
+WINPP_INLINE void String::shrink_to_fit() {
+    if (!IsHeap()) return;
+    if (m_size <= kSsoCapacity) {
+        const size_type n = m_size;
+        std::memcpy(m_small, m_data, n + 1);
+        delete[] m_data;
+        m_data = m_small;
+        m_capacity = kSsoCapacity;
+        m_size = n;
+    } else if (m_size < m_capacity) {
+        char* nb = new char[m_size + 1];
+        std::memcpy(nb, m_data, m_size + 1);
+        delete[] m_data;
+        m_data = nb;
+        m_capacity = m_size;
+    }
+}
+
+WINPP_INLINE void String::resize(size_type n, char ch) {
+    if (n > m_size) {
+        Ensure(n);
+        for (size_type i = m_size; i < n; ++i) m_data[i] = ch;
+    }
+    m_size = n;
+    m_data[n] = '\0';
+}
+
+WINPP_INLINE void String::append(const char* s, size_type n) {
+    if (s == nullptr || n == 0) return;
+
+    size_type offset = 0;
+    bool overlap = false;
+    const std::uintptr_t src = reinterpret_cast<std::uintptr_t>(s);
+    const std::uintptr_t beg = reinterpret_cast<std::uintptr_t>(m_data);
+    if (src >= beg && src < beg + m_size) {
+        overlap = true;
+        offset = static_cast<size_type>(src - beg);
+    }
+
+    Ensure(m_size + n);
+    if (overlap) s = m_data + offset;
+    std::memmove(m_data + m_size, s, n);
+    m_size += n;
+    m_data[m_size] = '\0';
+}
+
+WINPP_INLINE void String::append(StringView v) {
+    append(v.data(), v.size());
+}
+
+WINPP_INLINE void String::append(const char* s) {
+    if (s != nullptr) append(s, std::strlen(s));
+}
+
+WINPP_INLINE void String::append(char ch) {
+    Ensure(m_size + 1);
+    m_data[m_size] = ch;
+    ++m_size;
+    m_data[m_size] = '\0';
+}
+
+WINPP_INLINE void String::append(const std::string& s) {
+    append(s.data(), s.size());
+}
+
+WINPP_INLINE String& String::operator+=(const String& o) {
+    append(o.m_data, o.m_size);
+    return *this;
+}
+
+WINPP_INLINE String& String::operator+=(StringView v) {
+    append(v.data(), v.size());
+    return *this;
+}
+
+WINPP_INLINE String& String::operator+=(const char* s) {
+    append(s);
+    return *this;
+}
+
+WINPP_INLINE String& String::operator+=(char ch) {
+    append(ch);
+    return *this;
+}
+
+WINPP_INLINE String& String::operator+=(const std::string& s) {
+    append(s.data(), s.size());
+    return *this;
+}
+
+// ---------------------------------------------------------------
+// 查询
+// ---------------------------------------------------------------
+WINPP_INLINE String String::substr(size_type pos, size_type n) const {
+    if (pos > m_size) pos = m_size;
+    if (n > m_size - pos) n = m_size - pos;
+    return String(m_data + pos, n);
+}
+
+WINPP_INLINE String::size_type String::find(StringView s, size_type pos) const noexcept {
+    if (pos > m_size) return npos;
+    if (s.empty()) return pos;
+    if (s.size() > m_size - pos) return npos;
+
+    const char first = s.data()[0];
+    while (pos + s.size() <= m_size) {
+        const void* hit = std::memchr(m_data + pos, static_cast<unsigned char>(first),
+                                      m_size - pos - s.size() + 1);
+        if (hit == nullptr) return npos;
+        const size_type at = static_cast<size_type>(static_cast<const char*>(hit) - m_data);
+        if (std::memcmp(hit, s.data(), s.size()) == 0) return at;
+        pos = at + 1;
+    }
+    return npos;
+}
+
+WINPP_INLINE String::size_type String::find(char ch, size_type pos) const noexcept {
+    if (pos >= m_size) return npos;
+    const void* hit = std::memchr(m_data + pos, static_cast<unsigned char>(ch), m_size - pos);
+    if (hit == nullptr) return npos;
+    return static_cast<size_type>(static_cast<const char*>(hit) - m_data);
+}
+
+WINPP_INLINE int String::compare(StringView s) const noexcept {
+    const size_type n = m_size < s.size() ? m_size : s.size();
+    int cmp = 0;
+    if (n != 0) cmp = std::memcmp(m_data, s.data(), n);
+    if (cmp != 0) return cmp < 0 ? -1 : 1;
+    if (m_size == s.size()) return 0;
+    return m_size < s.size() ? -1 : 1;
+}
+
+WINPP_INLINE void String::swap(String& other) noexcept {
+    if (this == &other) return;
+    String tmp(std::move(*this));
+    *this = std::move(other);
+    other = std::move(tmp);
+}
+
+// ---------------------------------------------------------------
+// UTF-8 <-> UTF-16
+// ---------------------------------------------------------------
+WINPP_INLINE String ToUtf8(WStringView w) {
+    if (w.empty()) return String();
+
+    const int n = ::WideCharToMultiByte(
+        CP_UTF8, 0,
+        w.data(), static_cast<int>(w.size()),
+        nullptr, 0, nullptr, nullptr);
+    if (n <= 0) return String();
+
+    String out;
+    out.resize(static_cast<std::size_t>(n));
+    ::WideCharToMultiByte(
+        CP_UTF8, 0,
+        w.data(), static_cast<int>(w.size()),
+        out.data(), n, nullptr, nullptr);
+    return out;
+}
+
+WINPP_INLINE std::wstring ToWide(StringView u8) {
+    if (u8.empty()) return std::wstring();
+
+    const int n = ::MultiByteToWideChar(
+        CP_UTF8, 0,
+        u8.data(), static_cast<int>(u8.size()),
+        nullptr, 0);
+    if (n <= 0) return std::wstring();
+
+    std::wstring out(static_cast<std::size_t>(n), L'\0');
+    ::MultiByteToWideChar(
+        CP_UTF8, 0,
+        u8.data(), static_cast<int>(u8.size()),
+        &out[0], n);
+    return out;
+}
+
+}  // namespace winpp
+#endif
+
+// ============================================================
 // 来源: include/winpp/core/error.hpp
 // ============================================================
 // WinAPI++ 错误类型
@@ -290,7 +861,7 @@ private:
 namespace winpp {
 
 // 把 Win32 错误码格式化成 UTF-8 消息。
-WINPP_NODISCARD WINPP_API std::string FormatWin32Message(unsigned long code);
+WINPP_NODISCARD WINPP_API String FormatWin32Message(unsigned long code);
 
 struct error {
     unsigned long   code    = 0;   // Win32 错误码（0 表示无 Win32 来源）
@@ -306,10 +877,10 @@ struct error {
         : Sys(ec), context(ctx) {}
 
     // 延迟格式化：调用时才展开成人类可读消息。
-    WINPP_NODISCARD std::string message() const {
+    WINPP_NODISCARD String message() const {
         if (code != 0) return FormatWin32Message(code);
-        if (Sys) return Sys.message();
-        return std::string();
+        if (Sys) return String(Sys.message());
+        return String();
     }
 
     explicit operator bool() const noexcept {
@@ -335,47 +906,6 @@ inline bool IsAlreadyExists(const error& e) noexcept { return e.code == 183u; } 
 // 唯一实现源：error 相关
 // header-only 模式由 error.hpp 尾部 include；库模式由 src/error.cpp include。
 
-// ============================================================
-// 来源: include/winpp/core/string.hpp
-// ============================================================
-// WinAPI++ 字符串转换
-//
-// 规则（见 Plan0 §6.4）：公开 API 入参一律 StringView（UTF-8），
-// 返回值一律 std::string（UTF-8）。内部与 Win32 交界处统一转 UTF-16。
-
-
-#include <string>
-
-namespace winpp {
-
-WINPP_NODISCARD WINPP_API std::string  ToUtf8(WStringView w);
-WINPP_NODISCARD WINPP_API std::wstring ToWide(StringView u8);
-
-// 轻量适配器：把 UTF-8 临时转成 wchar_t*，调用点不必写 .c_str()。
-// 注意：它持有转换结果，生命周期跟随自身；不要保存 c_str() 到对象销毁之后。
-class WideString {
-public:
-    explicit WideString(StringView u8) : buf_(ToWide(u8)) {}
-
-    const wchar_t* c_str() const noexcept { return buf_.c_str(); }
-    operator const wchar_t*() const noexcept { return buf_.c_str(); }
-
-    const std::wstring& str() const noexcept { return buf_; }
-
-private:
-    std::wstring buf_;
-};
-
-}  // namespace winpp
-
-#if defined(WINPP_HEADER_ONLY)
-
-// ============================================================
-// 来源: include/winpp/detail/string.inl
-// ============================================================
-// 唯一实现源：UTF-8 <-> UTF-16 转换
-// header-only 模式由 string.hpp 尾部 include；库模式由 src/string.cpp include。
-
 #ifndef WIN32_LEAN_AND_MEAN
 #  define WIN32_LEAN_AND_MEAN
 #endif
@@ -388,56 +918,7 @@ private:
 
 namespace winpp {
 
-WINPP_INLINE std::string ToUtf8(WStringView w) {
-    if (w.empty()) return std::string();
-
-    const int n = ::WideCharToMultiByte(
-        CP_UTF8, 0,
-        w.data(), static_cast<int>(w.size()),
-        nullptr, 0, nullptr, nullptr);
-    if (n <= 0) return std::string();
-
-    std::string out(static_cast<std::size_t>(n), '\0');
-    ::WideCharToMultiByte(
-        CP_UTF8, 0,
-        w.data(), static_cast<int>(w.size()),
-        &out[0], n, nullptr, nullptr);
-    return out;
-}
-
-WINPP_INLINE std::wstring ToWide(StringView u8) {
-    if (u8.empty()) return std::wstring();
-
-    const int n = ::MultiByteToWideChar(
-        CP_UTF8, 0,
-        u8.data(), static_cast<int>(u8.size()),
-        nullptr, 0);
-    if (n <= 0) return std::wstring();
-
-    std::wstring out(static_cast<std::size_t>(n), L'\0');
-    ::MultiByteToWideChar(
-        CP_UTF8, 0,
-        u8.data(), static_cast<int>(u8.size()),
-        &out[0], n);
-    return out;
-}
-
-}  // namespace winpp
-#endif
-
-#ifndef WIN32_LEAN_AND_MEAN
-#  define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#  define NOMINMAX
-#endif
-#include <windows.h>
-
-#include <string>
-
-namespace winpp {
-
-WINPP_INLINE std::string FormatWin32Message(unsigned long code) {
+WINPP_INLINE String FormatWin32Message(unsigned long code) {
     wchar_t buf[512];
     const DWORD n = ::FormatMessageW(
         FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
@@ -449,7 +930,10 @@ WINPP_INLINE std::string FormatWin32Message(unsigned long code) {
         nullptr);
 
     if (n == 0) {
-        return "未知错误（Win32 错误码 " + std::to_string(code) + "）";
+        String msg("未知错误（Win32 错误码 ");
+        msg += std::to_string(code);
+        msg += "）";
+        return msg;
     }
 
     std::wstring w(buf, n);
@@ -1187,7 +1671,7 @@ public:
     void   close() noexcept { m_hFile.reset(); }
 
     // 读整个文件为 UTF-8 文本（自动识别 BOM）。
-    WINPP_NODISCARD result<std::string> ReadText() const;
+    WINPP_NODISCARD result<String> ReadText() const;
 
     // 读整个文件为原始字节。
     WINPP_NODISCARD result<std::vector<unsigned char> > ReadAll() const;
@@ -1206,7 +1690,7 @@ private:
 WINPP_NODISCARD WINPP_API result<handle> open(StringView path, access acc);
 
 // ---- 文件句柄操作（自由函数；第一参数为 HandleKind::file 的 handle）----
-WINPP_NODISCARD WINPP_API result<std::string> ReadText(const handle& h);
+WINPP_NODISCARD WINPP_API result<String> ReadText(const handle& h);
 WINPP_NODISCARD WINPP_API result<std::vector<unsigned char> > ReadAll(const handle& h);
 WINPP_NODISCARD WINPP_API result<void> write(const handle& h, StringView data);
 WINPP_NODISCARD WINPP_API result<unsigned long long> GetSize(const handle& h);
@@ -1267,7 +1751,7 @@ WINPP_INLINE result<std::vector<unsigned char> > file::ReadAll() const {
     return buf;
 }
 
-WINPP_INLINE result<std::string> file::ReadText() const {
+WINPP_INLINE result<String> file::ReadText() const {
     WINPP_TRY(raw, ReadAll());
 
     const unsigned char* p = raw.empty() ? nullptr : &raw[0];
@@ -1275,7 +1759,7 @@ WINPP_INLINE result<std::string> file::ReadText() const {
 
     // UTF-8 BOM
     if (n >= 3 && p[0] == 0xEF && p[1] == 0xBB && p[2] == 0xBF) {
-        return std::string(reinterpret_cast<const char*>(p + 3), n - 3);
+        return String(reinterpret_cast<const char*>(p + 3), n - 3);
     }
 
     // UTF-16 LE BOM
@@ -1298,7 +1782,7 @@ WINPP_INLINE result<std::string> file::ReadText() const {
         return winpp::ToUtf8(winpp::WStringView(w.data(), w.size()));
     }
 
-    return std::string(reinterpret_cast<const char*>(p), n);
+    return String(reinterpret_cast<const char*>(p), n);
 }
 
 WINPP_INLINE result<void> file::write(StringView data) {
@@ -1350,7 +1834,7 @@ WINPP_INLINE result<handle> open(StringView path, access acc) {
         winpp::HandleKind::file, file(h));
 }
 
-WINPP_INLINE result<std::string> ReadText(const handle& h) {
+WINPP_INLINE result<String> ReadText(const handle& h) {
     std::shared_ptr<winpp::detail::InternalFileHandle> p =
         winpp::detail::resolveHandle<winpp::detail::InternalFileHandle>(h, winpp::HandleKind::file);
     if (!p) return winpp::error(6u, "fs::ReadText");
@@ -1400,10 +1884,10 @@ namespace winpp {
 namespace fs {
 
 // 拼接两段路径，自动补反斜杠；b 为绝对路径时直接返回 b。
-WINPP_NODISCARD WINPP_API std::string join(StringView a, StringView b);
+WINPP_NODISCARD WINPP_API String join(StringView a, StringView b);
 
 // 展开为绝对路径（GetFullPathNameW）。
-WINPP_NODISCARD WINPP_API result<std::string> GetFullPath(StringView p);
+WINPP_NODISCARD WINPP_API result<String> GetFullPath(StringView p);
 
 // 文件或目录是否存在。
 WINPP_NODISCARD WINPP_API bool exists(StringView p);
@@ -1412,7 +1896,7 @@ WINPP_NODISCARD WINPP_API bool exists(StringView p);
 WINPP_NODISCARD WINPP_API result<void> remove(StringView p);
 
 // 取系统已知文件夹（CSIDL_APPDATA / CSIDL_LOCAL_APPDATA / CSIDL_PROFILE 等）。
-WINPP_NODISCARD WINPP_API result<std::string> GetKnownFolder(int csidl);
+WINPP_NODISCARD WINPP_API result<String> GetKnownFolder(int csidl);
 
 }  // namespace fs
 }  // namespace winpp
@@ -1438,22 +1922,22 @@ WINPP_NODISCARD WINPP_API result<std::string> GetKnownFolder(int csidl);
 namespace winpp {
 namespace fs {
 
-WINPP_INLINE std::string join(StringView a, StringView b) {
-    if (a.empty()) return std::string(b.data(), b.size());
-    if (b.empty()) return std::string(a.data(), a.size());
+WINPP_INLINE String join(StringView a, StringView b) {
+    if (a.empty()) return String(b.data(), b.size());
+    if (b.empty()) return String(a.data(), a.size());
 
     // b 是绝对路径（盘符或 UNC）时直接返回 b
-    if (b.size() >= 2 && b[1] == ':') return std::string(b.data(), b.size());
-    if (b.size() >= 2 && b[0] == '\\' && b[1] == '\\') return std::string(b.data(), b.size());
+    if (b.size() >= 2 && b[1] == ':') return String(b.data(), b.size());
+    if (b.size() >= 2 && b[0] == '\\' && b[1] == '\\') return String(b.data(), b.size());
 
-    std::string r(a.data(), a.size());
+    String r(a.data(), a.size());
     const char last = r.empty() ? '\0' : r[r.size() - 1];
     if (last != '\\' && last != '/') r.push_back('\\');
     r.append(b.data(), b.size());
     return r;
 }
 
-WINPP_INLINE result<std::string> GetFullPath(StringView p) {
+WINPP_INLINE result<String> GetFullPath(StringView p) {
     const winpp::WideString wp(p);
     const DWORD need = ::GetFullPathNameW(wp.c_str(), 0, nullptr, nullptr);
     if (need == 0) return winpp::CaptureLastError("GetFullPathNameW");
@@ -1476,7 +1960,7 @@ WINPP_INLINE result<void> remove(StringView p) {
     return result<void>();
 }
 
-WINPP_INLINE result<std::string> GetKnownFolder(int csidl) {
+WINPP_INLINE result<String> GetKnownFolder(int csidl) {
     wchar_t buf[MAX_PATH];
     const HRESULT hr = ::SHGetFolderPathW(nullptr, csidl, nullptr, 0, buf);
     if (FAILED(hr)) return winpp::error(static_cast<unsigned long>(hr), "SHGetFolderPathW");
@@ -1514,8 +1998,8 @@ struct ProcessOptions {
 
 struct ProcessResult {
     unsigned long exit_code = 0;
-    std::string   out;            // 仅 capture_stdout
-    std::string   err;            // 仅 capture_stderr
+    String        out;            // 仅 capture_stdout
+    String        err;            // 仅 capture_stderr
 };
 
 // 同步执行，等待结束。
@@ -1543,21 +2027,21 @@ public:
     void kill(unsigned long exit_code = 1) noexcept;
 
     // spawn 时捕获到的输出（wait 之后可用）
-    const std::string& GetCapturedStdout() const noexcept;
-    const std::string& GetCapturedStderr() const noexcept;
+    const String& GetCapturedStdout() const noexcept;
+    const String& GetCapturedStderr() const noexcept;
 
 private:
     HANDLE      m_hProcess;
     HANDLE      m_hThread;
-    std::string m_strOut;
-    std::string m_strErr;
+    String m_strOut;
+    String m_strErr;
 };
 
 // ---- 进程句柄操作（自由函数；第一参数为 HandleKind::process 的 handle）----
 WINPP_NODISCARD WINPP_API result<unsigned long> wait(const handle& p);
 WINPP_NODISCARD WINPP_API result<void> kill(const handle& p, unsigned long exit_code = 1);
-WINPP_NODISCARD WINPP_API result<std::string> GetCapturedStdout(const handle& p);
-WINPP_NODISCARD WINPP_API result<std::string> GetCapturedStderr(const handle& p);
+WINPP_NODISCARD WINPP_API result<String> GetCapturedStdout(const handle& p);
+WINPP_NODISCARD WINPP_API result<String> GetCapturedStderr(const handle& p);
 WINPP_NODISCARD WINPP_API result<HANDLE> GetNative(const handle& p);
 
 }  // namespace sys
@@ -1611,8 +2095,8 @@ WINPP_INLINE result<pipe_pair> make_pipe() {
     return p;
 }
 
-WINPP_INLINE std::string drain(HANDLE h) {
-    std::string out;
+WINPP_INLINE String drain(HANDLE h) {
+    String out;
     char buf[4096];
     DWORD n = 0;
     while (::ReadFile(h, buf, sizeof(buf), &n, nullptr) && n > 0) {
@@ -1790,8 +2274,8 @@ WINPP_INLINE void process::kill(unsigned long exit_code) noexcept {
     if (m_hProcess != nullptr) ::TerminateProcess(m_hProcess, static_cast<UINT>(exit_code));
 }
 
-WINPP_INLINE const std::string& process::GetCapturedStdout() const noexcept { return m_strOut; }
-WINPP_INLINE const std::string& process::GetCapturedStderr() const noexcept { return m_strErr; }
+WINPP_INLINE const String& process::GetCapturedStdout() const noexcept { return m_strOut; }
+WINPP_INLINE const String& process::GetCapturedStderr() const noexcept { return m_strErr; }
 
 WINPP_INLINE result<unsigned long> wait(const handle& h) {
     std::shared_ptr<winpp::detail::InternalProcessHandle> p =
@@ -1808,14 +2292,14 @@ WINPP_INLINE result<void> kill(const handle& h, unsigned long exit_code) {
     return result<void>();
 }
 
-WINPP_INLINE result<std::string> GetCapturedStdout(const handle& h) {
+WINPP_INLINE result<String> GetCapturedStdout(const handle& h) {
     std::shared_ptr<winpp::detail::InternalProcessHandle> p =
         winpp::detail::resolveHandle<winpp::detail::InternalProcessHandle>(h, winpp::HandleKind::process);
     if (!p) return winpp::error(6u, "sys::GetCapturedStdout");
     return p->m_process.GetCapturedStdout();
 }
 
-WINPP_INLINE result<std::string> GetCapturedStderr(const handle& h) {
+WINPP_INLINE result<String> GetCapturedStderr(const handle& h) {
     std::shared_ptr<winpp::detail::InternalProcessHandle> p =
         winpp::detail::resolveHandle<winpp::detail::InternalProcessHandle>(h, winpp::HandleKind::process);
     if (!p) return winpp::error(6u, "sys::GetCapturedStderr");
@@ -1868,7 +2352,7 @@ public:
     WINPP_NODISCARD static result<handle> create(HKEY root, StringView subkey,
                                                  unsigned long access = KEY_WRITE);
 
-    WINPP_NODISCARD result<std::string>  GetString(StringView name) const;
+    WINPP_NODISCARD result<String>      GetString(StringView name) const;
     WINPP_NODISCARD result<unsigned long> GetDword(StringView name) const;
 
     WINPP_NODISCARD result<void> SetString(StringView name, StringView value);
@@ -1883,7 +2367,7 @@ private:
 };
 
 // ---- 注册表句柄操作（自由函数；第一参数为 HandleKind::registry 的 handle）----
-WINPP_NODISCARD WINPP_API result<std::string> GetString(const handle& h, StringView name);
+WINPP_NODISCARD WINPP_API result<String> GetString(const handle& h, StringView name);
 WINPP_NODISCARD WINPP_API result<unsigned long> GetDword(const handle& h, StringView name);
 WINPP_NODISCARD WINPP_API result<void> SetString(const handle& h, StringView name, StringView value);
 WINPP_NODISCARD WINPP_API result<void> SetDword(const handle& h, StringView name, unsigned long value);
@@ -1955,7 +2439,7 @@ WINPP_INLINE result<handle> key::create(HKEY root, StringView subkey, unsigned l
     return winpp::detail::makeHandle<winpp::detail::InternalRegistryHandle>(winpp::HandleKind::registry, h);
 }
 
-WINPP_INLINE result<std::string> key::GetString(StringView name) const {
+WINPP_INLINE result<String> key::GetString(StringView name) const {
     if (!m_hKey.IsValid()) return winpp::error(6u, "key::GetString");
 
     const winpp::WideString wname(name);
@@ -2054,7 +2538,7 @@ WINPP_INLINE result<void> key::RemoveTree(StringView subkey) {
     return result<void>();
 }
 
-WINPP_INLINE result<std::string> GetString(const handle& h, StringView name) {
+WINPP_INLINE result<String> GetString(const handle& h, StringView name) {
     std::shared_ptr<winpp::detail::InternalRegistryHandle> p =
         winpp::detail::resolveHandle<winpp::detail::InternalRegistryHandle>(h, winpp::HandleKind::registry);
     if (!p) return winpp::error(6u, "sys::GetString");
@@ -2125,12 +2609,12 @@ WINPP_INLINE result<HKEY> GetKeyNative(const handle& h) {
 namespace winpp {
 namespace sys {
 
-WINPP_NODISCARD WINPP_API result<std::string> GetEnv(StringView name);
+WINPP_NODISCARD WINPP_API result<String> GetEnv(StringView name);
 WINPP_NODISCARD WINPP_API result<void> SetEnv(StringView name, StringView value);
 WINPP_NODISCARD WINPP_API result<void> UnsetEnv(StringView name);
 
 // 展开 %VAR% 形式的环境变量引用
-WINPP_NODISCARD WINPP_API std::string ExpandEnv(StringView input);
+WINPP_NODISCARD WINPP_API String ExpandEnv(StringView input);
 
 }  // namespace sys
 }  // namespace winpp
@@ -2155,7 +2639,7 @@ WINPP_NODISCARD WINPP_API std::string ExpandEnv(StringView input);
 namespace winpp {
 namespace sys {
 
-WINPP_INLINE result<std::string> GetEnv(StringView name) {
+WINPP_INLINE result<String> GetEnv(StringView name) {
     const winpp::WideString wname(name);
     const DWORD need = ::GetEnvironmentVariableW(wname.c_str(), nullptr, 0);
     if (need == 0) {
@@ -2190,14 +2674,14 @@ WINPP_INLINE result<void> UnsetEnv(StringView name) {
     return result<void>();
 }
 
-WINPP_INLINE std::string ExpandEnv(StringView input) {
+WINPP_INLINE String ExpandEnv(StringView input) {
     const winpp::WideString win(input);
     const DWORD need = ::ExpandEnvironmentStringsW(win.c_str(), nullptr, 0);
-    if (need == 0) return std::string(input.data(), input.size());
+    if (need == 0) return String(input.data(), input.size());
 
     std::wstring buf(static_cast<std::size_t>(need), L'\0');
     const DWORD n = ::ExpandEnvironmentStringsW(win.c_str(), &buf[0], need);
-    if (n == 0) return std::string(input.data(), input.size());
+    if (n == 0) return String(input.data(), input.size());
     buf.resize(static_cast<std::size_t>(n > 0 ? n - 1 : 0));
     return winpp::ToUtf8(winpp::WStringView(buf.data(), buf.size()));
 }
@@ -2234,7 +2718,7 @@ WINPP_NODISCARD WINPP_API SystemTime NowUtc();
 WINPP_NODISCARD WINPP_API unsigned long long NowUnixMillis();
 
 // 格式化为 "YYYY-MM-DD HH:MM:SS"
-WINPP_NODISCARD WINPP_API std::string FormatTime(const SystemTime& t);
+WINPP_NODISCARD WINPP_API String FormatTime(const SystemTime& t);
 
 }  // namespace sys
 }  // namespace winpp
@@ -2303,7 +2787,7 @@ WINPP_INLINE unsigned long long NowUnixMillis() {
     return ms >= epoch_offset ? ms - epoch_offset : 0ull;
 }
 
-WINPP_INLINE std::string FormatTime(const SystemTime& t) {
+WINPP_INLINE String FormatTime(const SystemTime& t) {
     char buf[64];
     std::snprintf(buf, sizeof(buf), "%04u-%02u-%02u %02u:%02u:%02u",
                   static_cast<unsigned>(t.year),
@@ -2312,7 +2796,7 @@ WINPP_INLINE std::string FormatTime(const SystemTime& t) {
                   static_cast<unsigned>(t.hour),
                   static_cast<unsigned>(t.minute),
                   static_cast<unsigned>(t.second));
-    return std::string(buf);
+    return String(buf);
 }
 
 }  // namespace sys
@@ -2421,11 +2905,11 @@ struct ServiceConfig {
     unsigned long service_type = 0;
     ServiceStartType start_type = ServiceStartType::demand;
     ServiceErrorControl error_control = ServiceErrorControl::normal;
-    std::string binary_path;
-    std::string load_order_group;
-    std::vector<std::string> dependencies;
-    std::string account;
-    std::string display_name;
+    String binary_path;
+    String load_order_group;
+    std::vector<String> dependencies;
+    String account;
+    String display_name;
 };
 
 // SCM 句柄（HandleKind::service_manager）
@@ -2499,8 +2983,8 @@ namespace sys {
 
 namespace detail {
 
-inline std::string serviceWideToUtf8(const wchar_t* p) {
-    if (p == nullptr) return std::string();
+inline String serviceWideToUtf8(const wchar_t* p) {
+    if (p == nullptr) return String();
     const std::wstring w(p);
     return winpp::ToUtf8(winpp::WStringView(w.data(), w.size()));
 }
@@ -3165,7 +3649,7 @@ public:
     HWND GetNative() const noexcept { return m_hWnd; }
 
     void SetText(StringView GetText);
-    std::string GetText() const;
+    String GetText() const;
     void SetEnabled(bool on);
     void show(int cmd = SW_SHOW);
     void hide() noexcept;
@@ -3197,7 +3681,7 @@ public:
 
     void        AddItem(StringView GetText);
     int         GetCount() const;
-    std::string GetItem(int index) const;
+    String GetItem(int index) const;
     int         GetSelection() const;
     void        SetSelection(int index);
 };
@@ -3266,14 +3750,14 @@ inline void control::SetText(StringView GetText) {
     ::SetWindowTextW(m_hWnd, w.c_str());
 }
 
-inline std::string control::GetText() const {
-    if (m_hWnd == nullptr) return std::string();
+inline String control::GetText() const {
+    if (m_hWnd == nullptr) return String();
     const int len = ::GetWindowTextLengthW(m_hWnd);
-    if (len <= 0) return std::string();
+    if (len <= 0) return String();
 
     std::wstring buf(static_cast<std::size_t>(len) + 1, L'\0');
     const int got = ::GetWindowTextW(m_hWnd, &buf[0], len + 1);
-    if (got <= 0) return std::string();
+    if (got <= 0) return String();
     buf.resize(static_cast<std::size_t>(got));
     return winpp::ToUtf8(winpp::WStringView(buf.data(), buf.size()));
 }
@@ -3365,11 +3849,11 @@ inline int ListBox::GetCount() const {
     return static_cast<int>(::SendMessageW(m_hWnd, LB_GETCOUNT, 0, 0));
 }
 
-inline std::string ListBox::GetItem(int index) const {
-    if (m_hWnd == nullptr) return std::string();
+inline String ListBox::GetItem(int index) const {
+    if (m_hWnd == nullptr) return String();
     const LRESULT len = ::SendMessageW(m_hWnd, LB_GETTEXTLEN,
                                        static_cast<WPARAM>(index), 0);
-    if (len <= 0) return std::string();
+    if (len <= 0) return String();
 
     std::wstring buf(static_cast<std::size_t>(len) + 1, L'\0');
     ::SendMessageW(m_hWnd, LB_GETTEXT, static_cast<WPARAM>(index),
@@ -3585,7 +4069,7 @@ inline bool IsTrayIconAdded(const handle& h) noexcept {
 namespace winpp {
 namespace ui {
 
-WINPP_NODISCARD WINPP_API result<std::string> GetClipboardText();
+WINPP_NODISCARD WINPP_API result<String> GetClipboardText();
 WINPP_NODISCARD WINPP_API result<void> SetClipboardText(StringView GetText);
 
 }  // namespace ui
@@ -3612,7 +4096,7 @@ WINPP_NODISCARD WINPP_API result<void> SetClipboardText(StringView GetText);
 namespace winpp {
 namespace ui {
 
-WINPP_INLINE result<std::string> GetClipboardText() {
+WINPP_INLINE result<String> GetClipboardText() {
     if (!::OpenClipboard(nullptr)) return winpp::CaptureLastError("OpenClipboard");
 
     HANDLE h = ::GetClipboardData(CF_UNICODETEXT);
@@ -3627,7 +4111,7 @@ WINPP_INLINE result<std::string> GetClipboardText() {
         return winpp::CaptureLastError("GlobalLock");
     }
 
-    const std::string result = winpp::ToUtf8(winpp::WStringView(p));
+    const String result = winpp::ToUtf8(winpp::WStringView(p));
     ::GlobalUnlock(h);
     ::CloseClipboard();
     return result;
@@ -3693,13 +4177,13 @@ WINPP_NODISCARD result<HWND> GetNative(const handle& h);
 
 // ---- 控件 Handle（HandleKind::button / edit / list_box）----
 WINPP_NODISCARD result<void> SetText(const handle& h, StringView GetText);
-WINPP_NODISCARD result<std::string> GetText(const handle& h);
+WINPP_NODISCARD result<String> GetText(const handle& h);
 WINPP_NODISCARD result<void> SetEnabled(const handle& h, bool on);
 
 // ---- ListBox Handle（HandleKind::list_box）----
 WINPP_NODISCARD result<void> AddItem(const handle& h, StringView GetText);
 WINPP_NODISCARD result<int> GetCount(const handle& h);
-WINPP_NODISCARD result<std::string> GetItem(const handle& h, int index);
+WINPP_NODISCARD result<String> GetItem(const handle& h, int index);
 WINPP_NODISCARD result<int> GetSelection(const handle& h);
 WINPP_NODISCARD result<void> SetSelection(const handle& h, int index);
 
@@ -3825,7 +4309,7 @@ inline result<void> SetText(const handle& h, StringView GetText) {
     return result<void>();
 }
 
-inline result<std::string> GetText(const handle& h) {
+inline result<String> GetText(const handle& h) {
     std::shared_ptr<control> c = winpp::detail::lockControl(h);
     if (!c) return winpp::error(6u, "ui::GetText");
     return c->GetText();
@@ -3853,7 +4337,7 @@ inline result<int> GetCount(const handle& h) {
     return p->m_control.GetCount();
 }
 
-inline result<std::string> GetItem(const handle& h, int index) {
+inline result<String> GetItem(const handle& h, int index) {
     std::shared_ptr<winpp::detail::InternalListBoxHandle> p =
         winpp::detail::resolveHandle<winpp::detail::InternalListBoxHandle>(h, winpp::HandleKind::list_box);
     if (!p) return winpp::error(6u, "ui::GetItem");

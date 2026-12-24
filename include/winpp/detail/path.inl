@@ -17,22 +17,22 @@
 namespace winpp {
 namespace fs {
 
-WINPP_INLINE std::string join(StringView a, StringView b) {
-    if (a.empty()) return std::string(b.data(), b.size());
-    if (b.empty()) return std::string(a.data(), a.size());
+WINPP_INLINE String join(StringView a, StringView b) {
+    if (a.empty()) return String(b.data(), b.size());
+    if (b.empty()) return String(a.data(), a.size());
 
     // b 是绝对路径（盘符或 UNC）时直接返回 b
-    if (b.size() >= 2 && b[1] == ':') return std::string(b.data(), b.size());
-    if (b.size() >= 2 && b[0] == '\\' && b[1] == '\\') return std::string(b.data(), b.size());
+    if (b.size() >= 2 && b[1] == ':') return String(b.data(), b.size());
+    if (b.size() >= 2 && b[0] == '\\' && b[1] == '\\') return String(b.data(), b.size());
 
-    std::string r(a.data(), a.size());
+    String r(a.data(), a.size());
     const char last = r.empty() ? '\0' : r[r.size() - 1];
     if (last != '\\' && last != '/') r.push_back('\\');
     r.append(b.data(), b.size());
     return r;
 }
 
-WINPP_INLINE result<std::string> GetFullPath(StringView p) {
+WINPP_INLINE result<String> GetFullPath(StringView p) {
     const winpp::WideString wp(p);
     const DWORD need = ::GetFullPathNameW(wp.c_str(), 0, nullptr, nullptr);
     if (need == 0) return winpp::CaptureLastError("GetFullPathNameW");
@@ -55,7 +55,7 @@ WINPP_INLINE result<void> remove(StringView p) {
     return result<void>();
 }
 
-WINPP_INLINE result<std::string> GetKnownFolder(int csidl) {
+WINPP_INLINE result<String> GetKnownFolder(int csidl) {
     wchar_t buf[MAX_PATH];
     const HRESULT hr = ::SHGetFolderPathW(nullptr, csidl, nullptr, 0, buf);
     if (FAILED(hr)) return winpp::error(static_cast<unsigned long>(hr), "SHGetFolderPathW");

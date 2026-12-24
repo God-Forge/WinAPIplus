@@ -73,11 +73,11 @@ ValueOr on failure: -1
 WINPP_TRY ok=10, failure code=87
 ```
 
-### 02 · `02_core_handle_string.cpp` — BasicHandle / traits / 字符串转换
+### 02 · `02_core_handle_string.cpp` — BasicHandle / traits / String 与转换
 
 - **位置**：[docs/examples/02_core_handle_string.cpp](examples/02_core_handle_string.cpp)
 - **演示**：
-  - `ToUtf8()` / `ToWide()` 双向转换；`WideString` 的 `str()` / `c_str()` 与隐式转 `const wchar_t*`；
+  - `ToUtf8()` 返回 `winpp::String`、`ToWide()` 返回 `std::wstring` 的双向转换；`WideString` 的 `str()` / `c_str()` 与隐式转 `const wchar_t*`；
   - `EventHandle`：`IsValid()`、`get()`、`release()`、`reset()`、移动语义、`operator bool` 的替代判断；
   - `traits`：`FileTraits::invalid()`（`INVALID_HANDLE_VALUE`）、`EventTraits::invalid()`（`nullptr`），以及其他别名（`MutexHandle`、`FileHandle` 等）。
 - **看点**：`release()` 后需要自己 `CloseHandle`；`reset()` 无参时释放并置空。

@@ -22,13 +22,13 @@ WINPP_NODISCARD result<HWND> GetNative(const handle& h);
 
 // ---- 控件 Handle（HandleKind::button / edit / list_box）----
 WINPP_NODISCARD result<void> SetText(const handle& h, StringView GetText);
-WINPP_NODISCARD result<std::string> GetText(const handle& h);
+WINPP_NODISCARD result<String> GetText(const handle& h);
 WINPP_NODISCARD result<void> SetEnabled(const handle& h, bool on);
 
 // ---- ListBox Handle（HandleKind::list_box）----
 WINPP_NODISCARD result<void> AddItem(const handle& h, StringView GetText);
 WINPP_NODISCARD result<int> GetCount(const handle& h);
-WINPP_NODISCARD result<std::string> GetItem(const handle& h, int index);
+WINPP_NODISCARD result<String> GetItem(const handle& h, int index);
 WINPP_NODISCARD result<int> GetSelection(const handle& h);
 WINPP_NODISCARD result<void> SetSelection(const handle& h, int index);
 

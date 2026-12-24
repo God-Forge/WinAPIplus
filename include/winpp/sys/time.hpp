@@ -4,6 +4,7 @@
 #include <winpp/compat/config.hpp>
 #include <winpp/compat/export.hpp>
 #include <winpp/compat/shims.hpp>
+#include <winpp/core/string.hpp>
 
 #include <string>
 
@@ -27,7 +28,7 @@ WINPP_NODISCARD WINPP_API SystemTime NowUtc();
 WINPP_NODISCARD WINPP_API unsigned long long NowUnixMillis();
 
 // 格式化为 "YYYY-MM-DD HH:MM:SS"
-WINPP_NODISCARD WINPP_API std::string FormatTime(const SystemTime& t);
+WINPP_NODISCARD WINPP_API String FormatTime(const SystemTime& t);
 
 }  // namespace sys
 }  // namespace winpp

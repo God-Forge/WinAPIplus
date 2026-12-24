@@ -15,7 +15,7 @@
 
 namespace winpp {
 
-WINPP_INLINE std::string FormatWin32Message(unsigned long code) {
+WINPP_INLINE String FormatWin32Message(unsigned long code) {
     wchar_t buf[512];
     const DWORD n = ::FormatMessageW(
         FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
@@ -27,7 +27,10 @@ WINPP_INLINE std::string FormatWin32Message(unsigned long code) {
         nullptr);
 
     if (n == 0) {
-        return "未知错误（Win32 错误码 " + std::to_string(code) + "）";
+        String msg("未知错误（Win32 错误码 ");
+        msg += std::to_string(code);
+        msg += "）";
+        return msg;
     }
 
     std::wstring w(buf, n);

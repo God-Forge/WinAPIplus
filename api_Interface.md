@@ -1,6 +1,6 @@
 # WinAPI++ API 参考
 
-> 版本：v0.7 · 对应设计文档：Plan0 v1.1 · 最后更新：2026-12-24（统一 Handle 架构 + Windows 服务 API）
+> 版本：v0.8 · 对应设计文档：Plan0 v1.1 · 最后更新：2026-12-24（统一 Handle 架构 + 服务 API + 自有 String）
 >
 > 本文档只描述**已实现并通过测试**的接口。规划中的接口见 Plan0 §11 里程碑。
 >
@@ -85,7 +85,7 @@ auto& f = r.value();
 | 规则 | 说明 |
 | --- | --- |
 | 入参 | 一律 `winpp::StringView`（UTF-8） |
-| 返回 | 一律 `std::string`（UTF-8） |
+| 返回 | 一律 `winpp::String`（UTF-8，内部 UTF-8 存储，SSO + 移动语义） |
 | 与 Win32 交界 | 内部统一转 UTF-16，调用方不需要看见 `wchar_t` |
 | 源文件编码 | UTF-8 无 BOM；MSVC 需 `/utf-8`（CMake 已自动加） |
 
@@ -173,7 +173,7 @@ struct error {
     error(unsigned long c, StringView ctx = StringView());
     explicit error(std::error_code ec, StringView ctx = StringView());
 
-    WINPP_NODISCARD std::string message() const;
+    WINPP_NODISCARD winpp::String message() const;
     explicit operator bool() const noexcept;
 };
 ```
@@ -194,7 +194,7 @@ std::printf("%s\n", e.message().c_str());   // 系统找不到指定的文件。
 #### 自由函数
 
 ```cpp
-WINPP_NODISCARD WINPP_API std::string FormatWin32Message(unsigned long code);
+WINPP_NODISCARD WINPP_API winpp::String FormatWin32Message(unsigned long code);
 WINPP_NODISCARD WINPP_API error CaptureLastError(StringView context = StringView()) noexcept;
 ```
 
@@ -336,10 +336,27 @@ typedef BasicHandle<semaphore_traits> semaphore_handle;
 typedef BasicHandle<module_traits>    module_handle;
 ```
 
-### 3.5 字符串转换（`string.hpp`）
+### 3.5 字符串：`winpp::String` 与转换（`string.hpp`）
+
+`winpp::String`（别名 `winpp::string`）是项目自有的高性能 UTF-8 字符串类，库内所有返回文本统一使用它：
+
+- 内部为连续的 UTF-8 字节存储，`c_str()` 以 `'\0'` 结尾；
+- SSO 内联 15 字节，短字符串不分配堆内存；移动构造/赋值 O(1) 窃取缓冲；
+- `size()` / `length()` 为字节数，`CodePointCount()` 为 Unicode 码点数，`IsValidUtf8()` 校验合法性；
+- 支持 `append` / `operator+=` / `reserve` / `shrink_to_fit` / `resize` / `substr` / `find` / `compare`；
+- 可隐式转换为 `StringView`，可与 `StringView`、`const char*`、`std::string` 比较；`to_string()` 显式转回 `std::string`。
 
 ```cpp
-WINPP_NODISCARD WINPP_API std::string  ToUtf8(WStringView w);
+winpp::String s = "中文";
+s += "文本";
+winpp::String part = s.substr(0, 6);   // 按 UTF-8 字节截取
+std::string std_s = s.to_string();     // 需要 std::string 时显式转换
+```
+
+#### 转换函数与 WideString
+
+```cpp
+WINPP_NODISCARD WINPP_API winpp::String  ToUtf8(WStringView w);
 WINPP_NODISCARD WINPP_API std::wstring ToWide(StringView u8);
 ```
 
@@ -354,7 +371,7 @@ public:
 ```
 
 ```cpp
-const std::string u8 = winpp::ToUtf8(winpp::WStringView(L"你好"));
+const winpp::String u8 = winpp::ToUtf8(winpp::WStringView(L"你好"));
 winpp::WideString ws("你好");
 ::MessageBoxW(nullptr, ws, L"标题", MB_OK);   // 隐式转换
 ```
@@ -363,7 +380,7 @@ winpp::WideString ws("你好");
 
 ---
 
-### 3.6 统一 Handle 机制
+### 3.7 统一 Handle 机制
 
 对外资源统一用 `winpp::handle`（别名 `winpp::Handle`）表示，它是一个只有两个公开字段的结构体：
 
@@ -414,12 +431,12 @@ struct handle {
 ### 7.2 环境变量
 
 ```cpp
-WINPP_NODISCARD result<std::string> GetEnv(StringView name);
+WINPP_NODISCARD result<winpp::String> GetEnv(StringView name);
 WINPP_NODISCARD result<void>        SetEnv(StringView name, StringView value);
 WINPP_NODISCARD result<void>        UnsetEnv(StringView name);
 
 // 展开 %VAR% 引用
-WINPP_NODISCARD std::string ExpandEnv(StringView input);
+WINPP_NODISCARD winpp::String ExpandEnv(StringView input);
 ```
 
 ```cpp
@@ -444,13 +461,13 @@ struct SystemTime {
 WINPP_NODISCARD SystemTime NowLocal();
 WINPP_NODISCARD SystemTime NowUtc();
 WINPP_NODISCARD unsigned long long NowUnixMillis();
-WINPP_NODISCARD std::string FormatTime(const SystemTime& t);   // "YYYY-MM-DD HH:MM:SS"
+WINPP_NODISCARD winpp::String FormatTime(const SystemTime& t);   // "YYYY-MM-DD HH:MM:SS"
 ```
 
 ### 7.4 剪贴板（`ui`）
 
 ```cpp
-WINPP_NODISCARD result<std::string> GetClipboardText();
+WINPP_NODISCARD result<winpp::String> GetClipboardText();
 WINPP_NODISCARD result<void>        SetClipboardText(StringView GetText);
 ```
 
@@ -584,6 +601,7 @@ cmake -S . -B build -DWINPP_LIBRARY_TYPE=static    # header-only | static | shar
 
 | 版本 | 日期 | 变更 |
 | --- | --- | --- |
+| v0.8 | 2026-12-24 | 新增高性能 UTF-8 `winpp::String`，库内文本返回统一迁移到 `String` |
 | v0.7 | 2026-12-24 | 新增 Windows 服务 API：SCM/Service 句柄、创建/删除/启停/控制/状态/配置查询/修改 |
 | v0.6 | 2026-12-24 | 统一 Handle 机制：句柄表 / RAII / 复用池 / 类型核对，工厂返回 result<handle>，操作改为命名空间自由函数 |
 | v0.4 | 2026-11-07 | 新增 §8 GDI：DeviceContext / pen / brush / font / ObjectSelector / BackBuffer |

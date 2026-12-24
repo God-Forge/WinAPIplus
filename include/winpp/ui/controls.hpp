@@ -37,7 +37,7 @@ public:
     HWND GetNative() const noexcept { return m_hWnd; }
 
     void SetText(StringView GetText);
-    std::string GetText() const;
+    String GetText() const;
     void SetEnabled(bool on);
     void show(int cmd = SW_SHOW);
     void hide() noexcept;
@@ -69,7 +69,7 @@ public:
 
     void        AddItem(StringView GetText);
     int         GetCount() const;
-    std::string GetItem(int index) const;
+    String GetItem(int index) const;
     int         GetSelection() const;
     void        SetSelection(int index);
 };

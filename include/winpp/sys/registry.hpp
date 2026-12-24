@@ -38,7 +38,7 @@ public:
     WINPP_NODISCARD static result<handle> create(HKEY root, StringView subkey,
                                                  unsigned long access = KEY_WRITE);
 
-    WINPP_NODISCARD result<std::string>  GetString(StringView name) const;
+    WINPP_NODISCARD result<String>      GetString(StringView name) const;
     WINPP_NODISCARD result<unsigned long> GetDword(StringView name) const;
 
     WINPP_NODISCARD result<void> SetString(StringView name, StringView value);
@@ -53,7 +53,7 @@ private:
 };
 
 // ---- 注册表句柄操作（自由函数；第一参数为 HandleKind::registry 的 handle）----
-WINPP_NODISCARD WINPP_API result<std::string> GetString(const handle& h, StringView name);
+WINPP_NODISCARD WINPP_API result<String> GetString(const handle& h, StringView name);
 WINPP_NODISCARD WINPP_API result<unsigned long> GetDword(const handle& h, StringView name);
 WINPP_NODISCARD WINPP_API result<void> SetString(const handle& h, StringView name, StringView value);
 WINPP_NODISCARD WINPP_API result<void> SetDword(const handle& h, StringView name, unsigned long value);

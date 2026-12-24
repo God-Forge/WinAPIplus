@@ -111,7 +111,7 @@ inline result<void> SetText(const handle& h, StringView GetText) {
     return result<void>();
 }
 
-inline result<std::string> GetText(const handle& h) {
+inline result<String> GetText(const handle& h) {
     std::shared_ptr<control> c = winpp::detail::lockControl(h);
     if (!c) return winpp::error(6u, "ui::GetText");
     return c->GetText();
@@ -139,7 +139,7 @@ inline result<int> GetCount(const handle& h) {
     return p->m_control.GetCount();
 }
 
-inline result<std::string> GetItem(const handle& h, int index) {
+inline result<String> GetItem(const handle& h, int index) {
     std::shared_ptr<winpp::detail::InternalListBoxHandle> p =
         winpp::detail::resolveHandle<winpp::detail::InternalListBoxHandle>(h, winpp::HandleKind::list_box);
     if (!p) return winpp::error(6u, "ui::GetItem");

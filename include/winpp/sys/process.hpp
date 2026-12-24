@@ -12,6 +12,7 @@
 #include <winpp/core/error.hpp>
 #include <winpp/core/handle.hpp>
 #include <winpp/core/result.hpp>
+#include <winpp/core/string.hpp>
 #include <winpp/core/traits.hpp>
 
 #include <string>
@@ -29,8 +30,8 @@ struct ProcessOptions {
 
 struct ProcessResult {
     unsigned long exit_code = 0;
-    std::string   out;            // 仅 capture_stdout
-    std::string   err;            // 仅 capture_stderr
+    String        out;            // 仅 capture_stdout
+    String        err;            // 仅 capture_stderr
 };
 
 // 同步执行，等待结束。
@@ -58,21 +59,21 @@ public:
     void kill(unsigned long exit_code = 1) noexcept;
 
     // spawn 时捕获到的输出（wait 之后可用）
-    const std::string& GetCapturedStdout() const noexcept;
-    const std::string& GetCapturedStderr() const noexcept;
+    const String& GetCapturedStdout() const noexcept;
+    const String& GetCapturedStderr() const noexcept;
 
 private:
     HANDLE      m_hProcess;
     HANDLE      m_hThread;
-    std::string m_strOut;
-    std::string m_strErr;
+    String m_strOut;
+    String m_strErr;
 };
 
 // ---- 进程句柄操作（自由函数；第一参数为 HandleKind::process 的 handle）----
 WINPP_NODISCARD WINPP_API result<unsigned long> wait(const handle& p);
 WINPP_NODISCARD WINPP_API result<void> kill(const handle& p, unsigned long exit_code = 1);
-WINPP_NODISCARD WINPP_API result<std::string> GetCapturedStdout(const handle& p);
-WINPP_NODISCARD WINPP_API result<std::string> GetCapturedStderr(const handle& p);
+WINPP_NODISCARD WINPP_API result<String> GetCapturedStdout(const handle& p);
+WINPP_NODISCARD WINPP_API result<String> GetCapturedStderr(const handle& p);
 WINPP_NODISCARD WINPP_API result<HANDLE> GetNative(const handle& p);
 
 }  // namespace sys

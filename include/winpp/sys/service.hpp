@@ -13,6 +13,7 @@
 #include <winpp/core/handle.hpp>
 #include <winpp/core/result.hpp>
 #include <winpp/core/traits.hpp>
+#include <winpp/core/string.hpp>
 
 #ifndef WIN32_LEAN_AND_MEAN
 #  define WIN32_LEAN_AND_MEAN
@@ -105,11 +106,11 @@ struct ServiceConfig {
     unsigned long service_type = 0;
     ServiceStartType start_type = ServiceStartType::demand;
     ServiceErrorControl error_control = ServiceErrorControl::normal;
-    std::string binary_path;
-    std::string load_order_group;
-    std::vector<std::string> dependencies;
-    std::string account;
-    std::string display_name;
+    String binary_path;
+    String load_order_group;
+    std::vector<String> dependencies;
+    String account;
+    String display_name;
 };
 
 // SCM 句柄（HandleKind::service_manager）

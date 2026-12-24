@@ -20,7 +20,7 @@ WINPP_TEST_CASE("句柄移动后源失效") {
 
 WINPP_TEST_CASE("error::message() 能格式化 Win32 错误码") {
     const winpp::error e(2, "test");
-    const std::string msg = e.message();
+    const winpp::String msg = e.message();
     WINPP_CHECK(!msg.empty());
 }
 

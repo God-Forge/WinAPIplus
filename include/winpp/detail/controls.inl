@@ -57,14 +57,14 @@ inline void control::SetText(StringView GetText) {
     ::SetWindowTextW(m_hWnd, w.c_str());
 }
 
-inline std::string control::GetText() const {
-    if (m_hWnd == nullptr) return std::string();
+inline String control::GetText() const {
+    if (m_hWnd == nullptr) return String();
     const int len = ::GetWindowTextLengthW(m_hWnd);
-    if (len <= 0) return std::string();
+    if (len <= 0) return String();
 
     std::wstring buf(static_cast<std::size_t>(len) + 1, L'\0');
     const int got = ::GetWindowTextW(m_hWnd, &buf[0], len + 1);
-    if (got <= 0) return std::string();
+    if (got <= 0) return String();
     buf.resize(static_cast<std::size_t>(got));
     return winpp::ToUtf8(winpp::WStringView(buf.data(), buf.size()));
 }
@@ -156,11 +156,11 @@ inline int ListBox::GetCount() const {
     return static_cast<int>(::SendMessageW(m_hWnd, LB_GETCOUNT, 0, 0));
 }
 
-inline std::string ListBox::GetItem(int index) const {
-    if (m_hWnd == nullptr) return std::string();
+inline String ListBox::GetItem(int index) const {
+    if (m_hWnd == nullptr) return String();
     const LRESULT len = ::SendMessageW(m_hWnd, LB_GETTEXTLEN,
                                        static_cast<WPARAM>(index), 0);
-    if (len <= 0) return std::string();
+    if (len <= 0) return String();
 
     std::wstring buf(static_cast<std::size_t>(len) + 1, L'\0');
     ::SendMessageW(m_hWnd, LB_GETTEXT, static_cast<WPARAM>(index),
