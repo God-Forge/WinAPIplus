@@ -14,7 +14,7 @@ import shutil
 import sys
 import time
 
-LINKS = "-luser32 -lgdi32 -lshell32 -ladvapi32 -lole32 -loleaut32 -luuid"
+LINKS = "-luser32 -lgdi32 -lshell32 -ladvapi32 -lole32 -loleaut32 -luuid -lws2_32"
 HEADERS = ["winpp/winpp.hpp", "WinAPIplus.h"]
 
 

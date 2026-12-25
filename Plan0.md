@@ -629,13 +629,26 @@ C++20 及以上还可以写成 `run({.command_line = "git status", .capture_stdo
 - 类层次：`Stream` → `InStream` / `OutStream` → `FileInStream` / `ConsoleInStream` / `FileOutStream` / `ConsoleOutStream` → 各自 `Sync*` / `Async*` 叶子（共 8 个具体类）。`InStream` / `OutStream` 以非虚公共方法冻结 API，叶子仅实现受保护虚钩子。
 - `InStream` API：`Read(void*, size)`、`Read(maxBytes)`、`ReadAll()`、`ReadAsync(maxBytes)`、`ReadAllAsync()`；`OutStream` API：`Write`、`WriteAll`、`Flush`、`WriteAsync`、`WriteAllAsync`、`FlushAsync`。
 - Sync 直接调用 `ReadFile`/`WriteFile`；Async 使用全局线程池（4–16 线程，惰性创建）与每流串行队列，保证同流操作 FIFO；任务/队列持有 `handle` 副本保活资源；`IoTask<T>` 提供 `WaitFor`/`Wait`（单消费）。
-- 测试覆盖同步/异步文件读写、异步保序、`IoTask` 生命周期、控制台句柄与方向/类型校验；总计 89 用例 / 455 断言。
+- 测试覆盖同步/异步文件读写、异步保序、`IoTask` 生命周期、控制台句柄与方向/类型校验；`Stream::flush()` 在队尾入队无 I/O 屏障，显式等待调用前已提交任务完成（Sync 立即成功，Async 阻塞）；总计 89 用例 / 455 断言（后续新增模块/内存/flush 测试，当前 98 用例 / 719 断言）。
 
 ### 6.10 模块加载与内存管理（2026-12-25）
 
 - DLL/模块加载（`sys/module.hpp`）：`HandleKind::module` + `InternalModuleHandle`（HMODULE + owns，拥有句柄析构/最后释放时 `FreeLibrary`）；`ModuleLoad`、`ModuleLoadEx`、`ModuleOpen`、`ModuleMain`、`ModuleSymbol`（`result<FARPROC>`）、`ModulePath`（GetModuleFileNameW → UTF-8，动态扩容）、`ModuleGetNative`；`ModuleOpen`/`ModuleMain` 为非拥有句柄。
 - 内存管理（`mem/memory.hpp`）：`HandleKind::memory` + `InternalMemoryHandle`（基址/大小/后端）；`alloc`（VirtualAlloc，自动 VirtualFree）、`AllocHeap`（进程堆 HeapAlloc，自动 HeapFree）、`GetPointer`、`GetSize`、`protect`（仅虚拟内存，返回旧保护值）、`query`（VirtualQuery → MemoryInfo）、`lock`/`unlock`、`GetStatus`（GlobalMemoryStatusEx → MemoryStatus）、`PageSize`/`AllocationGranularity`；`Protection` 枚举。
-- 测试：新增 `tests/test_module.cpp`（主模块/加载/符号/路径/错误参数/错 kind）与 `tests/test_memory.cpp`（VirtualAlloc 读写保护查询、堆块、错误路径、系统状态）；总计 97 用例 / 691 断言。
+- 测试：新增 `tests/test_module.cpp`（主模块/加载/符号/路径/错误参数/错 kind）与 `tests/test_memory.cpp`（VirtualAlloc 读写保护查询、堆块、错误路径、系统状态）；总计 97 用例 / 691 断言（加上 flush 测试后当前 98 用例 / 719 断言）。
+
+### 6.11 网络 API 与 flush 队列屏障（2026-12-25，待下一轮验证）
+
+- 新增 `winpp::net`（`include/winpp/net/socket.hpp`、`detail/socket.inl`、`src/socket.cpp`）：HandleKind::socket + InternalSocketHandle，WinsockState 引用计数自动 WSAStartup/WSACleanup；OpenSocket / BindSocket / ListenSocket / AcceptSocket / ConnectSocket / SendSocket / SendAllSocket / ReceiveSocket / SendToSocket / ReceiveFromSocket / ShutdownSocket / 选项与超时 / GetSocketLocalEndpoint / GetSocketPeerEndpoint / ResolveHost / Endpoint 工具 / SocketGetNative；TCP/UDP 基础能力；构建链接 ws2_32。
+- `Stream::flush()` 队列屏障：公开在 Stream 基类（保持 In/Out 树 API 一致），Sync 无操作成功，4 个 Async 叶子覆盖 `FlushPendingImpl()` 入队无 I/O 屏障并等待调用前全部已提交任务完成；与 OutStream::Flush()（数据刷新）区分。
+- 测试与构建清单已加入 ws2_32、test_net.cpp 与 socket.cpp；按用户要求，本轮未运行测试与构建，下一轮执行完整验证后再重建单文件头/便携包/RedPanda include。
+
+### 6.12 安全令牌 API（2026-12-25）
+
+- 新增 `winpp::sys` 令牌模块：`include/winpp/sys/token.hpp`、`detail/token.inl`、`src/token.cpp`；`HandleKind::token` + `InternalTokenHandle`（RAII CloseHandle）。
+- API：TokenOpenProcess（当前/指定进程）、TokenOpenThread、TokenDuplicate、TokenQuery（两段缓冲，兼容 ERROR_BAD_LENGTH）、TokenElevated、TokenUserSid、TokenPrivilegeValue/TokenSetPrivilege/TokenHasPrivilege、TokenImpersonate/TokenRevertToSelf、TokenGetNative；`TokenType`/`ImpersonationLevel` 枚举。
+- 修复验证中发现的：`GetTokenInformation(TokenElevation)` 首段空缓冲可能返回 `ERROR_BAD_LENGTH(24)` 且给出 needed；`EndpointHost` 需自行持有 Winsock 租约。
+- 令牌/网络/flush 测试全部通过（105 用例 / 871 断言）；限制：未封装 SID/组类型化枚举、CreateRestrictedToken、LogonUser/CreateProcessAsUser、ACL/安全描述符；受限令牌环境可能允许禁用但拒绝重新启用权限。
 
 ## 7. 命名与风格约定
 

@@ -405,12 +405,12 @@ std::string std_s = s.to_string();   // 需要 std::string 时显式转换
 
 ### 2.10 统一 Handle 机制（`core/handle.hpp`）
 
-- `enum class HandleKind : unsigned int`：`invalid`、`file`、`process`、`thread`、`registry`、`window`、`button`、`edit`、`list_box`、`tray_icon`、`device_context`、`pen`、`brush`、`font`、`back_buffer`、`module`、`service`、`service_manager`、`console`、`memory`，并预留 `event`、`mutex`、`semaphore`。
+- `enum class HandleKind : unsigned int`：`invalid`、`file`、`process`、`thread`、`registry`、`window`、`button`、`edit`、`list_box`、`tray_icon`、`device_context`、`pen`、`brush`、`font`、`back_buffer`、`module`、`service`、`service_manager`、`console`、`memory`、`socket`、`token`，并预留 `event`、`mutex`、`semaphore`。
 - `struct handle`（别名 `using Handle = handle`）：公开字段 `unsigned long long HandleID`（0 表示无效）与 `HandleKind kind`（浅层类型信息）；**不提供业务成员函数**。拷贝/移动/析构用于引用计数型 RAII：拷贝共享同一 HandleID，最后一个副本析构时释放资源并把槽位回收到复用池。
 - `WINPP_NODISCARD bool IsValid(const handle& h) noexcept`：句柄有效、表项存活且 `kind` 与表项一致。
 - `void close(handle& h) noexcept`：释放当前引用并把 h 置为无效；其他副本仍然有效。
 - 内部句柄表：所有 `InternalXXHandle` 放在同一张表中；`HandleID` 高 32 位为 generation、低 32 位为槽位下标+1。槽位按 `HandleKind` 进入各自的复用池，复用会递增 generation，因此所有存活 Handle 的 ID 唯一，过期 Handle 不会误指向新资源。
-- 类型核对：查表时同时核对 `Handle.kind` 与表项真实 `kind`，再转换为对应的 `InternalFileHandle` / `InternalProcessHandle` / `InternalRegistryHandle` / `InternalWindowHandle` / `InternalButtonHandle` / `InternalEditHandle` / `InternalListBoxHandle` / `InternalTrayIconHandle` / `InternalDcHandle` / `InternalPenHandle` / `InternalBrushHandle` / `InternalFontHandle` / `InternalBackBufferHandle` / `InternalServiceHandle` / `InternalServiceManagerHandle` / `InternalConsoleHandle` / `InternalModuleHandle` / `InternalMemoryHandle`。无效或错类型返回错误码 `6`（`ERROR_INVALID_HANDLE` 语义）。
+- 类型核对：查表时同时核对 `Handle.kind` 与表项真实 `kind`，再转换为对应的 `InternalFileHandle` / `InternalProcessHandle` / `InternalRegistryHandle` / `InternalWindowHandle` / `InternalButtonHandle` / `InternalEditHandle` / `InternalListBoxHandle` / `InternalTrayIconHandle` / `InternalDcHandle` / `InternalPenHandle` / `InternalBrushHandle` / `InternalFontHandle` / `InternalBackBufferHandle` / `InternalServiceHandle` / `InternalServiceManagerHandle` / `InternalConsoleHandle` / `InternalModuleHandle` / `InternalMemoryHandle` / `InternalSocketHandle` / `InternalTokenHandle`。无效或错类型返回错误码 `6`（`ERROR_INVALID_HANDLE` 语义）。
 
 ## 3. 文件系统（`winpp::fs`）
 
@@ -623,6 +623,32 @@ WINPP_NODISCARD static result<handle> key::create(HKEY root, StringView subkey,
 
 ---
 
+### 5.7 安全令牌（`sys/token.hpp`）
+
+令牌句柄使用 `HandleKind::token` + `InternalTokenHandle`（拥有 `HANDLE`，最后释放时 `CloseHandle`）。
+
+| 函数 | 返回 | 说明 |
+| --- | --- | --- |
+| `TokenOpenProcess(unsigned long access = TOKEN_QUERY)` | `result<handle>` | 打开当前进程令牌（`OpenProcessToken(GetCurrentProcess())`） |
+| `TokenOpenProcess(const handle& process, unsigned long access = TOKEN_QUERY)` | `result<handle>` | 打开 `HandleKind::process` 进程的令牌 |
+| `TokenOpenThread(unsigned long access = TOKEN_QUERY, bool openAsSelf = false)` | `result<handle>` | 打开当前线程模拟令牌；无线程令牌返回 `ERROR_NO_TOKEN` 1008 |
+| `TokenDuplicate(const handle& token, unsigned long desiredAccess = TOKEN_ALL_ACCESS, TokenType type = impersonation, ImpersonationLevel level = impersonation)` | `result<handle>` | `DuplicateTokenEx`；`TokenType`：primary/impersonation；`ImpersonationLevel`：anonymous/identification/impersonation/delegation |
+| `TokenQuery(const handle& token, int infoClass)` | `result<std::vector<unsigned char>>` | `GetTokenInformation` 两段缓冲；兼容首段 `ERROR_INSUFFICIENT_BUFFER` / `ERROR_BAD_LENGTH` |
+| `TokenElevated(const handle& token)` | `result<bool>` | `TokenElevation` |
+| `TokenUserSid(const handle& token)` | `result<String>` | `TokenUser` → `ConvertSidToStringSidW` → UTF-8 SID 字符串 |
+| `TokenPrivilegeValue(StringView name)` | `result<LUID>` | `LookupPrivilegeValueW`；空名返回 87 |
+| `TokenSetPrivilege(const handle& token, StringView name, bool enable = true)` | `result<void>` | `AdjustTokenPrivileges`；`ERROR_NOT_ALL_ASSIGNED` 返回错误码 1300 |
+| `TokenHasPrivilege(const handle& token, StringView name)` | `result<bool>` | 查询 `TokenPrivileges` 中该 LUID 当前是否带 `SE_PRIVILEGE_ENABLED` |
+| `TokenImpersonate(const handle& token)` | `result<void>` | `ImpersonateLoggedOnUser` |
+| `TokenRevertToSelf()` | `result<void>` | `RevertToSelf` |
+| `TokenGetNative(const handle& token)` | `result<HANDLE>` | 原生 HANDLE（不得自行 `CloseHandle`） |
+
+- 无效/错 kind handle 返回错误码 6；`TokenSetPrivilege`/`TokenHasPrivilege` 空权限名经 `TokenPrivilegeValue` 返回 87。
+- 当前未封装 SID/组枚举类型化结构、`CreateRestrictedToken`、`LogonUser`/`CreateProcessAsUser`、安全描述符/ACL。
+- 受限令牌环境中系统可能允许禁用权限但不再允许启用（即使原始 `AdjustTokenPrivileges` 返回成功且属性不变）；测试仅验证禁用生效与调用成功。
+
+---
+
 ## 6. 界面（`winpp::ui`）
 
 > 界面层实现全部内联，三形态行为一致。消息处理器类型为
@@ -825,7 +851,7 @@ Stream
 ```
 
 - 构造：`SyncFileInStream(const handle& file)`、`AsyncFileInStream(const handle& file)` 等 File 版传 `HandleKind::file` 句柄；Console 版传 `GetConsoleIn/Out/Err()` 的句柄。`ConsoleInStream` 只接受 input 方向，`ConsoleOutStream` 接受 output/error 方向；句柄类别或方向不符时 `IsValid()` 为 false，操作返回错误码 6。
-- `Stream`：虚析构、不可拷贝；`bool IsValid() const noexcept`、`const handle& GetHandle() const noexcept`。
+- `Stream`：虚析构、不可拷贝；`bool IsValid() const noexcept`、`const handle& GetHandle() const noexcept`、`result<void> flush()`（等待当前实例异步队列中已提交任务完成的队列屏障；Sync 流为空操作成功，Async 流在队尾入队无 I/O 屏障并阻塞等待；无效流返回错误码 6；不产生 I/O，区别于 `OutStream::Flush()` 的数据刷新）。
 - 公共 API 全部定义在 `InStream` / `OutStream` 且非虚；派生类只实现受保护虚钩子，因此 In 类树所有类 API 相同，Out 类树所有类 API 相同。
 
 ### 9.3 `InStream` 冻结 API
@@ -861,7 +887,19 @@ Stream
 - **Async**：每个流持有一个 `SerialQueue`，操作进入全局 `ThreadPool`（线程数 `clamp(hardware_concurrency, 4, 16)`，惰性创建、进程级单例）并**按提交顺序串行执行**。任务/队列持有句柄副本，流对象先销毁也不会中断已提交操作（`handle` 保活文件）。Async 流上的阻塞方法（`Read`/`Write`/`Flush` 等）同样进入该队列并等待，因此与 `*Async` 混用时保持顺序。控制台输出 `Flush` 在队列中作为屏障执行（无系统调用）。
 - `WriteAsync` 不等待：返回 `IoTask`；`ReadAsync` 返回自有 `vector` 所有权，无调用方缓冲区生命周期问题。
 
-### 9.6 `IoTask<T>`
+### 9.6 `Stream::flush()` 队列屏障
+
+```cpp
+result<void> Stream::flush();
+```
+
+- 用于显式等待当前流实例的串行队列中**调用前已提交**的所有异步任务完成；实现是在队尾插入一个只完成 `TaskState<void>` 的无 I/O 任务并等待它，因此队列中排在它前面的所有任务（包括正在执行的任务）完成后它才返回。
+- 等待范围是本次屏障之前的任务；在 `flush()` 调用并发提交、排在屏障之后的任务不在本次等待范围内。
+- Sync 流没有异步队列：有效句柄上 `flush()` 立即成功；无效流（构造校验失败或句柄失效）返回错误码 6。
+- 与 `OutStream::Flush()` / `FlushAsync()` 的区别：`Flush`/`FlushAsync` 是数据刷新（文件 `FlushFileBuffers`，控制台无操作）；`flush()` 只等待队列排空，不调用任何 I/O。Async Out 的 `Flush()` 自身也排在其前面的写任务之后，所以隐含等待这些写任务完成。
+- 控制台输入 Async 流上若有阻塞读任务，`flush()` 会等到该读任务结束（输入/EOF）。
+
+### 9.7 `IoTask<T>`
 
 ```cpp
 template <class T> class IoTask {
@@ -878,7 +916,7 @@ public:
 - 可拷贝（共享同一任务状态），**单消费**：首次 `Wait()` 取走结果，后续 `Wait()` 返回 `taskConsumed` 错误（`WinPPErrorCode::taskConsumed`）；无效任务 `Wait()` 返回 `invalidTask`。
 - 任务未完成前 `Wait()` 无限阻塞；`WaitFor` 只轮询/限时等待，不取消底层 ReadFile/WriteFile；没有取消令牌。`IoTask<void>` 用于 `FlushAsync` / `WriteAllAsync`。
 
-### 9.7 错误与限制
+### 9.8 错误与限制
 
 - 构造时传入无效句柄/错 kind/错方向：流 `IsValid()==false`，所有操作返回错误码 6；`Write`/`Read` 空缓冲区（size 0）返回成功 0。
 - `WriteAll` 若某次写入 0 字节且未到 EOF/完成，返回 `error(29, ...)`（`ERROR_WRITE_FAULT`）避免死循环。
@@ -888,7 +926,46 @@ public:
 
 ---
 
-## 10. 错误码与错误上下文速查
+## 10. 网络（`winpp::net`）
+
+头文件 `include/winpp/net/socket.hpp`（实现 `include/winpp/detail/socket.inl` / `src/socket.cpp`），Winsock 2 封装，需链接 `ws2_32`。
+
+### 10.1 句柄与初始化
+
+- `OpenSocket` / `AcceptSocket` 返回 `result<handle>`，`HandleKind::socket`；`InternalSocketHandle` 拥有 `SOCKET`，最后一个 handle 副本释放时 `closesocket`。
+- `WinsockState` 内部引用计数：创建 socket / DNS 解析获取租约时自动 `WSAStartup(MAKEWORD(2,2))`，最后一个租约释放时 `WSACleanup`；调用方无需手动初始化。
+- Winsock 调用失败使用 `WSAGetLastError()` 作为 `error.code`；无效/错 kind 的 handle 返回错误码 6；空 host / 无效 Endpoint / 空缓冲区 / 非法选项长度返回 87。
+
+### 10.2 类型
+
+- `AddressFamily`：`unspecified`（AF_UNSPEC）、`inet`、`inet6`。
+- `SocketType`：`stream`、`datagram`、`raw`。
+- `Protocol`：`unspecified`（0）、`tcp`、`udp`。
+- `ShutdownHow`：`receive`、`send`、`both`。
+- `Endpoint`：`sockaddr_storage storage` + `int length`；`IsValid()`；`EndpointFamily` / `EndpointPort` / `EndpointHost` 读取；`ResolveHost`、`GetSocketLocalEndpoint`、`GetSocketPeerEndpoint` 产生。
+
+### 10.3 函数
+
+| 分类 | 函数 |
+| --- | --- |
+| 创建 | `OpenSocket(family, type, protocol = unspecified)` |
+| 绑定/监听/接受/连接 | `BindSocket(sock, host, port)` / `BindSocket(sock, endpoint)`、`ListenSocket(sock, backlog = SOMAXCONN)`、`AcceptSocket(listener)`、`ConnectSocket(sock, host, port)` / `ConnectSocket(sock, endpoint)` |
+| 流式收发 | `SendSocket(sock, data, size, flags = 0)`（返回实际发送字节数，可能部分）、`SendAllSocket(sock, data, size)`（循环写完）、`ReceiveSocket(sock, buffer, size, flags = 0)`（0 表示流式对端关闭） |
+| UDP | `SendToSocket(sock, data, size, peer, flags = 0)`、`ReceiveFromSocket(sock, buffer, size, peer, flags = 0)` |
+| 半关闭 | `ShutdownSocket(sock, how = both)` |
+| 选项 | `SetSocketOption(sock, level, option, value, length)`、`GetSocketOption(sock, level, option, length)`、`SetSocketTimeout(sock, timeout_ms, receive = true)`（0=不超时）、`SetSocketNonBlocking`、`SetSocketReuseAddress`、`SetSocketNoDelay` |
+| 端点/解析 | `GetSocketLocalEndpoint`、`GetSocketPeerEndpoint`、`ResolveHost(host, port, family = unspecified, type = stream)`、`EndpointFamily`、`EndpointPort`、`EndpointHost`（numeric host） |
+| 原生句柄 | `SocketGetNative(sock) -> result<SOCKET>`（调用方不得自行 `closesocket`） |
+
+- `BindSocket` 的 host 为空表示任意本地地址（`AI_PASSIVE`）；`ConnectSocket` 的 host 不能为空。
+- `ResolveHost` / `ConnectSocket` 内部 `getaddrinfo`：解析失败返回 getaddrinfo 错误码；`Bind`/`Connect` 遍历候选地址直到成功，全部失败返回最后一次 Winsock 错误。
+- 发送/接收缓冲区大小超过 `INT_MAX` 时单次调用自动截到 `INT_MAX`；`SendAllSocket` 循环处理部分写，若写入 0 字节返回 `WSAECONNRESET` 语义错误。
+- 当前为常用 Winsock TCP/UDP 同步封装（可切非阻塞），不包含 Overlapped/IOCP 异步、WinHTTP/WinInet、TLS、证书、多播辅助封装。`SendSocket`/`ReceiveSocket` 不自动重试 `WSAEWOULDBLOCK`，非阻塞场景由调用方处理。
+- 网络测试（`tests/test_net.cpp`）已通过：DNS/端点、TCP 回环、UDP 数据报与错误路径。
+
+---
+
+## 11. 错误码与错误上下文速查
 
 库内部直接产生的 `error`（非 `GetLastError()` 透传）常用以下错误码：
 
@@ -906,7 +983,7 @@ public:
 
 ---
 
-## 11. 使用注意
+## 12. 使用注意
 
 > **统一 Handle**：创建函数返回 `result<handle>`；所有操作自由函数都核对 `Handle.kind` 与内部表项，再取 `InternalXXHandle`。拷贝 `handle` 共享同一资源（引用计数），最后一个副本析构时释放；`winpp::close(h)` 提前放弃当前引用，`winpp::IsValid(h)` 检查有效性。COM `ComPtr<T>` 仍是带类型引用计数智能指针，不进入句柄表。
 
@@ -924,7 +1001,7 @@ public:
 
 ---
 
-## 12. 函数索引
+## 13. 函数索引
 
 > 按字母序汇总全部公开函数/成员，便于快速定位；参数与返回值见各章节正文。
 

@@ -216,7 +216,7 @@ sealed class Installer
                 return false;
             }
 
-            const string links = "-luser32 -lgdi32 -lshell32 -ladvapi32 -lole32 -loleaut32 -luuid";
+            const string links = "-luser32 -lgdi32 -lshell32 -ladvapi32 -lole32 -loleaut32 -luuid -lws2_32";
             var headers = new[] { "winpp/winpp.hpp", "WinAPIplus.h" };
             var changed = false;
 
@@ -465,7 +465,7 @@ sealed class Installer
             "Ver=2\n" +
             "ObjFiles=\n" +
             $"Includes={includeDir}\n" +
-            $"Libs=-L{Path.Combine(_options.InstallDir, "lib", "mingw-ucrt-x64")} -lwinpp -luser32 -lgdi32 -lshell32 -ladvapi32 -lole32\n" +
+            $"Libs=-L{Path.Combine(_options.InstallDir, "lib", "mingw-ucrt-x64")} -lwinpp -luser32 -lgdi32 -lshell32 -ladvapi32 -lole32 -lws2_32\n" +
             "PrivateResource=\n" +
             "ResourceIncludes=\n" +
             "MakeIncludes=\n" +
@@ -537,7 +537,7 @@ sealed class Installer
                       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
                     </ClCompile>
                     <Link>
-                      <AdditionalDependencies>winpp.lib;user32.lib;gdi32.lib;shell32.lib;advapi32.lib;ole32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+                      <AdditionalDependencies>winpp.lib;user32.lib;gdi32.lib;shell32.lib;advapi32.lib;ole32.lib;ws2_32.lib;%(AdditionalDependencies)</AdditionalDependencies>
                       <AdditionalLibraryDirectories>{libDir};%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
                     </Link>
                   </ItemDefinitionGroup>

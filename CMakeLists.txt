@@ -21,7 +21,7 @@ option(WINPP_THROW_ON_ERROR "错误改为抛异常" OFF)
 add_library(winpp_compile_options INTERFACE)
 target_compile_definitions(winpp_compile_options INTERFACE
     WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE _WIN32_WINNT=0x0A00)
-target_link_libraries(winpp_compile_options INTERFACE user32 gdi32 shell32 advapi32 ole32)
+target_link_libraries(winpp_compile_options INTERFACE user32 gdi32 shell32 advapi32 ole32 ws2_32)
 
 if(MSVC)
     # MSVC 只支持 C++17 档（见 Plan0 §3.2）
@@ -65,6 +65,8 @@ else()
         ${CMAKE_CURRENT_SOURCE_DIR}/src/service.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/module.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/memory.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/socket.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/token.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/clipboard.cpp)
 
     if(WINPP_LIBRARY_TYPE STREQUAL "shared")
@@ -103,7 +105,9 @@ if(WINPP_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_service.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_io.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_module.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_memory.cpp)
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_memory.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_net.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_token.cpp)
     target_include_directories(winpp_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
     target_link_libraries(winpp_tests PRIVATE winpp)
     add_test(NAME winpp_tests COMMAND winpp_tests)

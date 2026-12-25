@@ -16,7 +16,7 @@
 | CMake 4.5 构建：MinGW 三形态（含 ctest） | 3 / 3 通过 |
 | CMake 4.5 构建：MSVC 三形态（含 ctest） | 3 / 3 通过 |
 | 编译警告 | 0 |
-| 单元测试 | **97 个用例 / 691 个断言全绿** |
+| 单元测试 | **105 个用例 / 871 个断言全绿** |
 
 已实现的能力：
 
@@ -32,6 +32,8 @@
 | IO | `winpp::io` 同/异步文件/控制台流：`Stream` / `InStream` / `OutStream`，File/Console × Sync/Async 八个具体类，`GetConsoleIn/Out/Err`、`IoTask`、线程池 + 每流串行队列 |
 | 模块 | `sys::ModuleLoad` / `ModuleLoadEx` / `ModuleOpen` / `ModuleMain`、`ModuleSymbol`（GetProcAddress）、`ModulePath`、`ModuleGetNative`（`HandleKind::module`） |
 | 内存 | `mem::alloc`（VirtualAlloc）、`mem::AllocHeap`（HeapAlloc）、`GetPointer` / `GetSize` / `protect` / `query` / `lock` / `unlock`、`GetStatus`、`PageSize` / `AllocationGranularity`（`HandleKind::memory`） |
+| 网络 | `winpp::net`：Winsock 2 TCP/UDP 套接字（`HandleKind::socket`、自动 WSAStartup/WSACleanup）、`ResolveHost`、`Endpoint`、`SendSocket`/`ReceiveSocket`/`SendToSocket`/`ReceiveFromSocket`、选项/超时/非阻塞、本地/对端端点（需 `ws2_32`） |
+| 令牌 | `winpp::sys` 安全令牌：`TokenOpenProcess`/`TokenOpenThread`、`TokenDuplicate`、`TokenQuery`、`TokenElevated`、`TokenUserSid`、`TokenPrivilegeValue`/`TokenSetPrivilege`/`TokenHasPrivilege`、`TokenImpersonate`/`TokenRevertToSelf`、`TokenGetNative`（`HandleKind::token`） |
 | 绘制 | `gdi::DeviceContext`、`pen` / `brush` / `font`、`ObjectSelector`、`BackBuffer` 双缓冲 |
 
 ---
@@ -104,6 +106,7 @@ Stream
 - **同步**：直接 `ReadFile` / `WriteFile`；异步方法在当前线程执行并返回已完成 `IoTask`。
 - **异步**：每流一个 `SerialQueue` + 全局 `ThreadPool`（4–16 线程，惰性创建、进程级单例），同一流的操作严格按提交顺序执行；任务持有句柄副本保活，流对象销毁不打断已提交操作；阻塞方法与 `*Async` 混用也保持顺序。
 - **IoTask<T>**：`IsValid` / `IsReady` / `WaitFor(ms)` / `Wait()` / `Get()`；可拷贝共享状态、单消费（重复 `Wait` 返回 `WinPPErrorCode::taskConsumed`）；`IoTask<void>` 用于 `FlushAsync` / `WriteAllAsync`。
+- **`Stream::flush()`（队列屏障）**：显式等待当前实例队列中**调用前已提交**的全部异步任务完成，不产生额外 I/O；Sync 流立即成功，Async 流在队尾插入无 I/O 屏障并等待（屏障之后新提交的任务不在本次等待范围）。与 `OutStream::Flush()` 不同：后者是文件 `FlushFileBuffers` / 控制台无操作的数据刷新；Async 输出的 `Flush()` 也会等待其前面的队列任务。无效流的 `flush()` 返回错误码 6。
 - **限制**：无取消/超时终止；控制台阻塞读会占用线程池线程直到输入/EOF；同一文件句柄同时挂 In 与 Out 两个流之间不串行；`Write` 可部分写，批量需用 `WriteAll`；`ReadAll` 读控制台直到 EOF（Ctrl+Z）。
 
 ---
@@ -155,6 +158,66 @@ unsigned long page = winpp::mem::PageSize();
 
 ---
 
+## 网络 API（`winpp::net`）
+
+```cpp
+auto listener = winpp::net::OpenSocket(winpp::net::AddressFamily::inet,
+                                      winpp::net::SocketType::stream,
+                                      winpp::net::Protocol::tcp);
+winpp::net::SetSocketReuseAddress(listener.value(), true);
+winpp::net::BindSocket(listener.value(), "127.0.0.1", 0);
+winpp::net::ListenSocket(listener.value(), 1);
+auto local = winpp::net::GetSocketLocalEndpoint(listener.value()); // Endpoint
+auto port = winpp::net::EndpointPort(local.value());
+
+auto client = winpp::net::OpenSocket(winpp::net::AddressFamily::inet,
+                                    winpp::net::SocketType::stream,
+                                    winpp::net::Protocol::tcp);
+winpp::net::ConnectSocket(client.value(), "127.0.0.1", port);
+auto server = winpp::net::AcceptSocket(listener.value());
+winpp::net::SendAllSocket(client.value(), "hello", 5);
+char buf[16];
+auto n = winpp::net::ReceiveSocket(server.value(), buf, sizeof(buf));
+```
+
+- 句柄：`HandleKind::socket` + `InternalSocketHandle`（拥有 `SOCKET`，最后释放自动 `closesocket`）；`WinsockState` 引用计数自动 `WSAStartup(2.2)` / `WSACleanup`，无需手动初始化；错误码用 `WSAGetLastError()`。
+- 创建/连接：`OpenSocket(family, type, protocol)`、`BindSocket(sock, host, port)` / `BindSocket(sock, endpoint)`、`ListenSocket`、`AcceptSocket`、`ConnectSocket(sock, host, port)` / `ConnectSocket(sock, endpoint)`。
+- 收发：`SendSocket`、`SendAllSocket`、`ReceiveSocket`、`SendToSocket`、`ReceiveFromSocket`、`ShutdownSocket`。
+- 选项/查询：`SetSocketOption`、`GetSocketOption`、`SetSocketTimeout`、`SetSocketNonBlocking`、`SetSocketReuseAddress`、`SetSocketNoDelay`、`GetSocketLocalEndpoint`、`GetSocketPeerEndpoint`、`SocketGetNative`。
+- DNS/端点：`ResolveHost(host, port, family, type)` → `result<vector<Endpoint>>`；`EndpointFamily`、`EndpointPort`、`EndpointHost`；空 host / 无效端点 / 空缓冲区等参数返回 87，无效或错 kind handle 返回 6。
+- 分发需链接 `ws2_32`（MinGW `-lws2_32` / MSVC `ws2_32.lib`）；RedPanda autolink 条目与安装器已加入。
+- 说明：当前提供 Winsock TCP/UDP 常用能力，不含 WinHTTP/WinINet、IOCP/Overlapped 封装、TLS、IPv6 特定扩展或异步取消。
+
+---
+
+## 安全令牌（`winpp::sys`）
+
+```cpp
+auto token = winpp::sys::TokenOpenProcess(TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ADJUST_PRIVILEGES);
+if (token) {
+    auto elevated = winpp::sys::TokenElevated(token.value()); // result<bool>
+    auto sid = winpp::sys::TokenUserSid(token.value());       // 当前用户 SID 字符串
+    auto luid = winpp::sys::TokenPrivilegeValue("SeDebugPrivilege");
+    auto hasDebug = winpp::sys::TokenHasPrivilege(token.value(), "SeDebugPrivilege");
+}
+
+// 复制模拟令牌并临时模拟身份
+auto dup = winpp::sys::TokenDuplicate(token.value(), TOKEN_ALL_ACCESS,
+    winpp::sys::TokenType::impersonation,
+    winpp::sys::ImpersonationLevel::impersonation);
+if (dup && winpp::sys::TokenImpersonate(dup.value()))
+    winpp::sys::TokenRevertToSelf();
+```
+
+- 句柄 `HandleKind::token` + `InternalTokenHandle`（拥有 `HANDLE`，最后释放时 `CloseHandle`）。
+- 打开：`TokenOpenProcess(access = TOKEN_QUERY)`（当前进程）、`TokenOpenProcess(processHandle, access)`、`TokenOpenThread(access = TOKEN_QUERY, openAsSelf = false)`；`TokenDuplicate(token, desiredAccess = TOKEN_ALL_ACCESS, TokenType, ImpersonationLevel)`。
+- 查询：`TokenQuery(token, infoClass)` 返回原始 `TOKEN_INFORMATION_CLASS` 缓冲（自动两段缓冲，兼容 `ERROR_BAD_LENGTH`）；`TokenElevated`、`TokenUserSid`、`TokenGetNative`。
+- 权限：`TokenPrivilegeValue(name)`、`TokenSetPrivilege(token, name, enable = true)`、`TokenHasPrivilege(token, name)`（返回当前是否 ENABLED）；`AdjustTokenPrivileges` 的 `ERROR_NOT_ALL_ASSIGNED` 映射为错误码 1300。
+- 模拟：`TokenImpersonate(token)`（`ImpersonateLoggedOnUser`）、`TokenRevertToSelf()`。
+- 参数错误：空权限名返回 87；无效/错 kind handle 返回 6；`TokenOpenThread` 无线程模拟令牌时返回 `ERROR_NO_TOKEN` 1008。
+
+---
+
 ## 统一 Handle 机制
 
 所有长生命周期资源统一用 `winpp::handle`（别名 `winpp::Handle`）标识，不再由调用方持有具体对象：
@@ -167,11 +230,11 @@ struct handle {
 ```
 
 - **不暴露业务方法**：句柄本身没有读取、绘制、控制等方法；操作由各命名空间自由函数完成，例如 `winpp::fs::ReadText(h)`、`winpp::ui::SetTitle(h, ...)`、`winpp::gdi::TextOut(h, ...)`。
-- **内部句柄表**：真实资源对象存放在类型擦除的 `InternalXXHandle` 中（`InternalFileHandle` / `InternalProcessHandle` / `InternalRegistryHandle` / `InternalWindowHandle` / `InternalButtonHandle` / `InternalEditHandle` / `InternalListBoxHandle` / `InternalTrayIconHandle` / `InternalDcHandle` / `InternalPenHandle` / `InternalBrushHandle` / `InternalFontHandle` / `InternalBackBufferHandle` / `InternalServiceHandle` / `InternalServiceManagerHandle` / `InternalConsoleHandle` / `InternalModuleHandle` / `InternalMemoryHandle`），由 `HandleID` 定位表项。
+- **内部句柄表**：真实资源对象存放在类型擦除的 `InternalXXHandle` 中（`InternalFileHandle` / `InternalProcessHandle` / `InternalRegistryHandle` / `InternalWindowHandle` / `InternalButtonHandle` / `InternalEditHandle` / `InternalListBoxHandle` / `InternalTrayIconHandle` / `InternalDcHandle` / `InternalPenHandle` / `InternalBrushHandle` / `InternalFontHandle` / `InternalBackBufferHandle` / `InternalServiceHandle` / `InternalServiceManagerHandle` / `InternalConsoleHandle` / `InternalModuleHandle` / `InternalMemoryHandle` / `InternalSocketHandle` / `InternalTokenHandle`），由 `HandleID` 定位表项。
 - **类型核对**：`Handle.kind` 指明类别，查表时同时核对句柄的 `kind` 与表项的真实 `kind`，错类型/过期句柄返回 `ERROR_INVALID_HANDLE` 类错误（错误码 6）。
 - **RAII 与拷贝**：`handle` 的拷贝共享同一资源（引用计数 +1），最后一个副本析构时自动释放资源并把槽位放回复用池；可用 `winpp::close(h)` 提前放弃当前引用，用 `winpp::IsValid(h)` 检查有效性。
 - **复用池与唯一 ID**：内部表按 `HandleKind` 维护空闲槽位池；`HandleID` 高 32 位为 generation、低 32 位为槽位下标+1。槽位复用会递增 generation，保证所有存活 handle 的 ID 唯一，旧 handle 不会误指向新资源。
-- **当前支持类别**：`HandleKind` 枚举包含 file、process、thread、registry、window、button、edit、list_box、tray_icon、device_context、pen、brush、font、back_buffer、module、service、service_manager、console、memory，并预留 event、mutex、semaphore。
+- **当前支持类别**：`HandleKind` 枚举包含 file、process、thread、registry、window、button、edit、list_box、tray_icon、device_context、pen、brush、font、back_buffer、module、service、service_manager、console、memory、socket、token，并预留 event、mutex、semaphore。
 - **工厂统一返回 `result<handle>`**：`fs::open`、`sys::process::spawn`、`sys::key::open/create`、`ui::window::create`、`ui::button::create`、`ui::edit::create`、`ui::ListBox::create`、`ui::TrayIcon::create`、`gdi::DeviceContext::FromWindow/CreateCompatible/borrow`、`gdi::BackBuffer::create`、`gdi::MakePen/MakeSolidBrush/MakeFont` 等。
 - **原生句柄逃生通道**：`fs::GetNative(h)`、`sys::GetNative(h)`（进程）、`sys::GetKeyNative(h)`、`ui::GetNative(h)`、`gdi::GetDc(h)`、`gdi::GetObject(h)`。
 - COM 的 `com::ComPtr<T>` 是带类型的引用计数智能指针，不属于资源句柄表；接口保持不变。
@@ -216,7 +279,7 @@ WinAPPSetup.exe --help                  :: 查看帮助
 安装时勾选「注入到 IDE」，安装器会：
 
 1. 把 `winpp/` 头文件与 `WinAPIplus.h` 复制到 **RedPanda-C++ 的 MinGW include 目录**（`mingw64/include/winpp`、`mingw64/include/WinAPIplus.h`）
-2. 向 RedPanda 的 `autolink.json` 追加/更新两条链接规则（`winpp/winpp.hpp` 与 `WinAPIplus.h`），自动链接 `-luser32 -lgdi32 -lshell32 -ladvapi32 -lole32 -loleaut32 -luuid`
+2. 向 RedPanda 的 `autolink.json` 追加/更新两条链接规则（`winpp/winpp.hpp` 与 `WinAPIplus.h`），自动链接 `-luser32 -lgdi32 -lshell32 -ladvapi32 -lole32 -loleaut32 -luuid -lws2_32`
 
 之后在 IDE 里**新建一个 `.cpp` 直接编译**，不用建项目：
 
@@ -282,13 +345,13 @@ int main() {
 MinGW 编译示例：
 
 ```bash
-g++ -std=c++17 main.cpp -o main.exe -luser32 -lgdi32 -lshell32 -ladvapi32 -lole32
+g++ -std=c++17 main.cpp -o main.exe -luser32 -lgdi32 -lshell32 -ladvapi32 -lole32 -lws2_32
 ```
 
 MSVC 编译示例：
 
 ```bat
-cl /std:c++17 /utf-8 /EHsc main.cpp user32.lib gdi32.lib shell32.lib advapi32.lib ole32.lib
+cl /std:c++17 /utf-8 /EHsc main.cpp user32.lib gdi32.lib shell32.lib advapi32.lib ole32.lib ws2_32.lib
 ```
 
 - 支持标准：MinGW-w64 下 C++11 / C++17 / C++23；MSVC 下 C++17
@@ -443,6 +506,8 @@ gh auth setup-git        # 让 git 复用 gh 凭据
 - IO 流异步任务不支持取消/超时终止；控制台阻塞读会占用线程池线程直到输入/EOF；`ReadAll`/`ReadAllAsync` 读控制台需要 EOF（Ctrl+Z）；同一文件句柄同时挂一个 In 流和一个 Out 流时两者之间不保证串行顺序。
 - 模块加载：`ModuleOpen`/`ModuleMain` 是非拥有句柄，不负责保持外部模块加载状态；`ModulePath` 最多处理 32768 宽字符路径；未封装延迟加载、模块枚举、资源/版本信息。
 - 内存管理：`protect`/`lock`/`unlock` 仅支持 `VirtualAlloc` 区域，堆块只支持读写/查询；未封装 `VirtualAlloc2`、内存映射文件、跨进程内存读写和堆句柄创建。
+- 网络：仅封装 Winsock TCP/UDP 常用同步/阻塞与非阻塞切换；未封装 Overlapped/IOCP 异步、WinHTTP/WinInet、TLS/证书、IPv6 双栈高级选项、多播/广播专门辅助；WSA 错误码消息可能依赖系统消息表。
+- 令牌：未封装 SID/组枚举的类型化结构、CreateRestrictedToken、LogonUser/CreateProcessAsUser、安全描述符/ACL 等；`TokenHasPrivilege` 返回当前 ENABLED 状态；受限令牌环境中系统可能允许禁用权限但拒绝再启用（原始 AdjustTokenPrivileges 亦如此）。
 - 旧具体类（`fs::file`、`sys::key`、`sys::process`、`ui::window`、`ui::control` 等）仍作为内部实现保留并公开在头文件中，与统一 Handle 自由函数为双轨；新代码应优先使用 Handle API。
 
 ---
@@ -469,7 +534,7 @@ include/winpp/
 ├── sys/                 process
 └── detail/              *.inl 唯一实现源
 src/                     库模式编译单元（含 handle_table.cpp）
-tests/                   单元测试（97 用例 / 691 断言）
+tests/                   单元测试（105 用例 / 871 断言）
 scripts/                 本机构建验证脚本、单文件头生成、打包与自动链接配置
 docs/                    API 参考（API.md：逐函数参数 / 返回值 / 作用 / 位置）
 third_party/             测试框架

@@ -81,13 +81,13 @@ int main() {
 MinGW 编译示例：
 
 ```bash
-g++ -std=c++17 main.cpp -o main.exe -luser32 -lgdi32 -lshell32 -ladvapi32 -lole32
+g++ -std=c++17 main.cpp -o main.exe -luser32 -lgdi32 -lshell32 -ladvapi32 -lole32 -lws2_32
 ```
 
 MSVC 编译示例：
 
 ```bat
-cl /std:c++17 /utf-8 /EHsc main.cpp user32.lib gdi32.lib shell32.lib advapi32.lib ole32.lib
+cl /std:c++17 /utf-8 /EHsc main.cpp user32.lib gdi32.lib shell32.lib advapi32.lib ole32.lib ws2_32.lib
 ```
 
 ## 说明

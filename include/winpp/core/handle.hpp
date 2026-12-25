@@ -42,7 +42,9 @@ enum class HandleKind : unsigned int {
     service,
     service_manager,
     console,
-    memory
+    memory,
+    socket,
+    token
 };
 
 namespace detail {

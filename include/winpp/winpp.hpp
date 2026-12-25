@@ -19,6 +19,7 @@
 
 #include <winpp/io/stream.hpp>
 #include <winpp/mem/memory.hpp>
+#include <winpp/net/socket.hpp>
 
 #include <winpp/sys/process.hpp>
 #include <winpp/sys/registry.hpp>
@@ -26,6 +27,7 @@
 #include <winpp/sys/time.hpp>
 #include <winpp/sys/service.hpp>
 #include <winpp/sys/module.hpp>
+#include <winpp/sys/token.hpp>
 
 #include <winpp/ui/window.hpp>
 #include <winpp/ui/dpi.hpp>

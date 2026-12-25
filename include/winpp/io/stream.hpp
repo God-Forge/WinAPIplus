@@ -52,8 +52,16 @@ public:
     bool IsValid() const noexcept;
     const winpp::handle& GetHandle() const noexcept { return m_handle; }
 
+    // 显式等待当前流队列中已提交的任务全部完成（队列屏障，不产生额外 I/O）。
+    // Sync 流没有异步队列，立即成功；Async 流会阻塞到调用时排在队列前面的全部任务完成。
+    // 注意：与 OutStream::Flush()（文件 FlushFileBuffers / 控制台无操作）语义不同。
+    WINPP_NODISCARD result<void> flush();
+
 protected:
     Stream() noexcept;
+
+    // 队列排空钩子：Sync 流默认成功，Async 流覆盖为串行队列屏障等待。
+    virtual result<void> FlushPendingImpl();
 
     winpp::handle m_handle;
     HANDLE m_hNative;
@@ -162,6 +170,7 @@ protected:
     result<std::size_t> ReadSome(void* buffer, std::size_t size) override;
     IoTask<std::vector<unsigned char> > ReadAsyncImpl(std::size_t maxBytes) override;
     IoTask<std::vector<unsigned char> > ReadAllAsyncImpl() override;
+    result<void> FlushPendingImpl() override;
 private:
     std::shared_ptr<detail::SerialQueue> m_queue;
 };
@@ -182,6 +191,7 @@ protected:
     result<std::size_t> ReadSome(void* buffer, std::size_t size) override;
     IoTask<std::vector<unsigned char> > ReadAsyncImpl(std::size_t maxBytes) override;
     IoTask<std::vector<unsigned char> > ReadAllAsyncImpl() override;
+    result<void> FlushPendingImpl() override;
 private:
     std::shared_ptr<detail::SerialQueue> m_queue;
 };
@@ -206,6 +216,7 @@ protected:
     IoTask<std::size_t> WriteAsyncImpl(std::vector<unsigned char> data) override;
     IoTask<void> WriteAllAsyncImpl(std::vector<unsigned char> data) override;
     IoTask<void> FlushAsyncImpl() override;
+    result<void> FlushPendingImpl() override;
 private:
     std::shared_ptr<detail::SerialQueue> m_queue;
 };
@@ -230,6 +241,7 @@ protected:
     IoTask<std::size_t> WriteAsyncImpl(std::vector<unsigned char> data) override;
     IoTask<void> WriteAllAsyncImpl(std::vector<unsigned char> data) override;
     IoTask<void> FlushAsyncImpl() override;
+    result<void> FlushPendingImpl() override;
 private:
     std::shared_ptr<detail::SerialQueue> m_queue;
 };

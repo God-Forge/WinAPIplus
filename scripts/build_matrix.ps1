@@ -6,7 +6,7 @@ $g = "C:\Program Files\RedPanda-Cpp\mingw64\bin\g++.exe"
 $ar = "C:\Program Files\RedPanda-Cpp\mingw64\bin\ar.exe"
 $root = Split-Path -Parent $PSScriptRoot
 $defs = @("-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-DUNICODE", "-D_UNICODE", "-D_WIN32_WINNT=0x0A00")
-$libs = @("-luser32", "-lgdi32", "-lshell32", "-ladvapi32", "-lole32")
+$libs = @("-luser32", "-lgdi32", "-lshell32", "-ladvapi32", "-lole32", "-lws2_32")
 $tests = Get-ChildItem "$root\tests\*.cpp" | ForEach-Object { $_.FullName }
 $outDir = "$root\build\ps_matrix"
 New-Item -ItemType Directory -Force $outDir | Out-Null

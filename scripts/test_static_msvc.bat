@@ -20,7 +20,7 @@ if not exist build\msvc_link_test.cpp (
 cl /nologo /std:c++17 /utf-8 /EHsc /I include ^
    /DWIN32_LEAN_AND_MEAN /DNOMINMAX /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00 ^
    build\msvc_link_test.cpp dist\lib\msvc-x64\winpp.lib ^
-   user32.lib gdi32.lib shell32.lib advapi32.lib ole32.lib ^
+   user32.lib gdi32.lib shell32.lib advapi32.lib ole32.lib ws2_32.lib ^
    /Fe:build\msvc_link_test.exe /Fo:build\msvc_link_test.obj
 if errorlevel 1 (
   echo [FAIL] link

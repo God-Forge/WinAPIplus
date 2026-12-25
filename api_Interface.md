@@ -534,6 +534,13 @@ winpp::com::uninitialize();
 - `Protection` 枚举：`no_access` / `read_only` / `read_write` / `write_copy` / `execute` / `execute_read` / `execute_read_write` / `execute_write_copy`。
 - size 为 0 返回 87；堆块不接受 `protect`/`lock`/`unlock`（返回 87）；无效/错 kind 返回 6。
 
+### 7.9 安全令牌（`sys/token.hpp`）
+
+- 句柄 `HandleKind::token` + `InternalTokenHandle`（拥有 HANDLE，最后释放 CloseHandle）；工厂：`TokenOpenProcess(access = TOKEN_QUERY)` / `TokenOpenProcess(processHandle, access)`、`TokenOpenThread(access, openAsSelf = false)`、`TokenDuplicate(token, desiredAccess = TOKEN_ALL_ACCESS, TokenType, ImpersonationLevel)`。
+- 查询：`TokenQuery(token, infoClass)`（两段缓冲，兼容 ERROR_INSUFFICIENT_BUFFER/ERROR_BAD_LENGTH）、`TokenElevated`、`TokenUserSid`、`TokenPrivilegeValue`、`TokenHasPrivilege`、`TokenGetNative`。
+- 修改/模拟：`TokenSetPrivilege(token, name, enable = true)`（ERROR_NOT_ALL_ASSIGNED → 1300）、`TokenImpersonate`、`TokenRevertToSelf`。
+- 错误：无效/错 kind 返回 6；空权限名返回 87；`TokenOpenThread` 无线程令牌返回 1008。未封装 SID/组类型化枚举、CreateRestrictedToken、LogonUser/CreateProcessAsUser、ACL/安全描述符。
+
 ## 8. GDI 绘制（`winpp::gdi`）
 
 - 工厂返回 `result<handle>`：`DeviceContext::borrow(HDC)`、`DeviceContext::FromWindow(HWND)`、`DeviceContext::CreateCompatible(HDC)`（`device_context`）；`BackBuffer::create(HDC, w, h)`（`back_buffer`）；`MakePen` / `MakeSolidBrush` / `MakeFont`（`pen` / `brush` / `font`）。
@@ -550,9 +557,17 @@ winpp::com::uninitialize();
 - API 冻结：`InStream` 定义 `Read(void*, size)`、`Read(maxBytes)`、`ReadAll()`、`ReadAsync(maxBytes)`、`ReadAllAsync()`；`OutStream` 定义 `Write`、`Write(StringView)`、`WriteAll`、`Flush`、`WriteAsync`、`WriteAllAsync`、`FlushAsync`。所有 In/Out 派生类共享相应公共 API，只覆盖受保护虚钩子。
 - Sync 直接阻塞调用 Win32；Async 通过全局线程池（4–16 线程，惰性创建）上的每流串行队列按提交顺序执行；`IoTask<T>` 提供 `IsValid/IsReady/WaitFor/Wait/Get`（可拷贝、共享状态、单消费）。任务持有句柄副本，流先销毁不中断操作。
 - 错误：无效/错 kind/错方向返回错误码 6；`Read` 返回 0/空 vector 表示 EOF；`Write` 可能返回部分字节数；`WriteAll` 遇 0 字节写入返回 29；`IoTask` 无效/重复 Wait 使用 `WinPPErrorCode::invalidTask` / `taskConsumed`。
+- `Stream::flush()`：显式等待当前实例队列中调用前已提交的全部任务完成（队尾无 I/O 屏障）；Sync 流立即成功，Async 流阻塞到此前任务全部完成，屏障之后新提交的任务不在本次等待范围；无效流返回 6。区别于 `OutStream::Flush()`（文件 FlushFileBuffers / 控制台无操作）。
 - 限制：无取消/超时终止；控制台异步读会占用线程池线程；同一句柄同时挂 In+Out 流之间不串行；`ReadAll` 读控制台直到 EOF。
 
-## 10. 兼容层（`winpp::compat`）
+## 10. 网络（`winpp::net`）
+
+- 头文件 `include/winpp/net/socket.hpp`；句柄 `HandleKind::socket` + `InternalSocketHandle`（拥有 `SOCKET`，最后释放 `closesocket`）；`WinsockState` 引用计数自动 `WSAStartup(2.2)`/`WSACleanup`；错误码来自 `WSAGetLastError()`。
+- 类型：`AddressFamily`（unspecified/inet/inet6）、`SocketType`（stream/datagram/raw）、`Protocol`（unspecified/tcp/udp）、`ShutdownHow`、`Endpoint`（`sockaddr_storage storage` + `length`）。
+- API：`OpenSocket`、`BindSocket`（host/port 或 Endpoint）、`ListenSocket`、`AcceptSocket`、`ConnectSocket`、`SendSocket`、`SendAllSocket`、`ReceiveSocket`、`SendToSocket`、`ReceiveFromSocket`、`ShutdownSocket`、`SetSocketOption`、`GetSocketOption`、`SetSocketTimeout`、`SetSocketNonBlocking`、`SetSocketReuseAddress`、`SetSocketNoDelay`、`GetSocketLocalEndpoint`、`GetSocketPeerEndpoint`、`ResolveHost`、`EndpointFamily/Port/Host`、`SocketGetNative`。
+- 当前为 Winsock TCP/UDP 常用能力；不含 Overlapped/IOCP 异步、WinHTTP/WinInet、TLS。构建需链接 `ws2_32`；网络测试已通过。
+
+## 11. 兼容层（`winpp::compat`）
 
 用户代码通常不需要直接碰这一层，但以下别名是公开的：
 
@@ -568,7 +583,7 @@ winpp::com::uninitialize();
 
 ---
 
-## 11. 错误码参考
+## 12. 错误码参考
 
 | 错误码 | 含义 | 判定函数 |
 | --- | --- | --- |
@@ -581,7 +596,7 @@ winpp::com::uninitialize();
 
 ---
 
-## 12. 已知限制
+## 13. 已知限制
 
 | 限制 | 说明 | 后续计划 |
 | --- | --- | --- |
@@ -599,7 +614,7 @@ winpp::com::uninitialize();
 
 ---
 
-## 13. 构建集成
+## 14. 构建集成
 
 当前推荐用 `add_subdirectory` 引入：
 
@@ -620,7 +635,7 @@ cmake -S . -B build -DWINPP_LIBRARY_TYPE=static    # header-only | static | shar
 
 ---
 
-## 14. 版本记录
+## 15. 版本记录
 
 | 版本 | 日期 | 变更 |
 | --- | --- | --- |

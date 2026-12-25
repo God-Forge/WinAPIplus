@@ -1282,7 +1282,9 @@ enum class HandleKind : unsigned int {
     service,
     service_manager,
     console,
-    memory
+    memory,
+    socket,
+    token
 };
 
 namespace detail {
@@ -2242,8 +2244,16 @@ public:
     bool IsValid() const noexcept;
     const winpp::handle& GetHandle() const noexcept { return m_handle; }
 
+    // 显式等待当前流队列中已提交的任务全部完成（队列屏障，不产生额外 I/O）。
+    // Sync 流没有异步队列，立即成功；Async 流会阻塞到调用时排在队列前面的全部任务完成。
+    // 注意：与 OutStream::Flush()（文件 FlushFileBuffers / 控制台无操作）语义不同。
+    WINPP_NODISCARD result<void> flush();
+
 protected:
     Stream() noexcept;
+
+    // 队列排空钩子：Sync 流默认成功，Async 流覆盖为串行队列屏障等待。
+    virtual result<void> FlushPendingImpl();
 
     winpp::handle m_handle;
     HANDLE m_hNative;
@@ -2352,6 +2362,7 @@ protected:
     result<std::size_t> ReadSome(void* buffer, std::size_t size) override;
     IoTask<std::vector<unsigned char> > ReadAsyncImpl(std::size_t maxBytes) override;
     IoTask<std::vector<unsigned char> > ReadAllAsyncImpl() override;
+    result<void> FlushPendingImpl() override;
 private:
     std::shared_ptr<detail::SerialQueue> m_queue;
 };
@@ -2372,6 +2383,7 @@ protected:
     result<std::size_t> ReadSome(void* buffer, std::size_t size) override;
     IoTask<std::vector<unsigned char> > ReadAsyncImpl(std::size_t maxBytes) override;
     IoTask<std::vector<unsigned char> > ReadAllAsyncImpl() override;
+    result<void> FlushPendingImpl() override;
 private:
     std::shared_ptr<detail::SerialQueue> m_queue;
 };
@@ -2396,6 +2408,7 @@ protected:
     IoTask<std::size_t> WriteAsyncImpl(std::vector<unsigned char> data) override;
     IoTask<void> WriteAllAsyncImpl(std::vector<unsigned char> data) override;
     IoTask<void> FlushAsyncImpl() override;
+    result<void> FlushPendingImpl() override;
 private:
     std::shared_ptr<detail::SerialQueue> m_queue;
 };
@@ -2420,6 +2433,7 @@ protected:
     IoTask<std::size_t> WriteAsyncImpl(std::vector<unsigned char> data) override;
     IoTask<void> WriteAllAsyncImpl(std::vector<unsigned char> data) override;
     IoTask<void> FlushAsyncImpl() override;
+    result<void> FlushPendingImpl() override;
 private:
     std::shared_ptr<detail::SerialQueue> m_queue;
 };
@@ -2850,6 +2864,18 @@ inline IoTask<void> EnqueueFlush(
     return IoTask<void>(core);
 }
 
+// 队列屏障：等待调用前已提交到该 SerialQueue 的所有任务完成，不产生 I/O。
+inline result<void> FlushQueue(const std::shared_ptr<SerialQueue>& queue,
+                               const char* context) {
+    if (!queue) return winpp::error(6u, context);
+
+    std::shared_ptr<TaskState<void> > core = std::make_shared<TaskState<void> >();
+    queue->Enqueue([core]() {
+        core->Complete(result<void>());
+    });
+    return IoTask<void>(core).Wait();
+}
+
 }  // namespace detail
 
 // ---------------------------------------------------------------------------
@@ -2859,6 +2885,13 @@ inline Stream::Stream() noexcept : m_handle(), m_hNative(nullptr), m_valid(false
 inline Stream::~Stream() {}
 inline bool Stream::IsValid() const noexcept {
     return m_valid && !detail::IsInvalidHandle(m_hNative) && winpp::IsValid(m_handle);
+}
+inline result<void> Stream::FlushPendingImpl() {
+    return result<void>();
+}
+inline result<void> Stream::flush() {
+    if (!IsValid()) return winpp::error(6u, "io::Stream::flush");
+    return FlushPendingImpl();
 }
 
 inline InStream::InStream() noexcept : Stream() {}
@@ -3086,6 +3119,11 @@ inline IoTask<std::vector<unsigned char> > AsyncFileInStream::ReadAllAsyncImpl()
                                   "io::AsyncFileInStream::ReadAllAsync");
 }
 
+inline result<void> AsyncFileInStream::FlushPendingImpl() {
+    if (!m_queue) return winpp::error(6u, "io::AsyncFileInStream::flush");
+    return detail::FlushQueue(m_queue, "io::AsyncFileInStream::flush");
+}
+
 // ---------------------------------------------------------------------------
 // SyncConsoleInStream / AsyncConsoleInStream
 // ---------------------------------------------------------------------------
@@ -3140,6 +3178,11 @@ inline IoTask<std::vector<unsigned char> > AsyncConsoleInStream::ReadAllAsyncImp
     }
     return detail::EnqueueReadAll(m_queue, m_handle, m_hNative,
                                   "io::AsyncConsoleInStream::ReadAllAsync");
+}
+
+inline result<void> AsyncConsoleInStream::FlushPendingImpl() {
+    if (!m_queue) return winpp::error(6u, "io::AsyncConsoleInStream::flush");
+    return detail::FlushQueue(m_queue, "io::AsyncConsoleInStream::flush");
 }
 
 // ---------------------------------------------------------------------------
@@ -3232,6 +3275,11 @@ inline IoTask<void> AsyncFileOutStream::FlushAsyncImpl() {
                                 "io::AsyncFileOutStream::FlushAsync");
 }
 
+inline result<void> AsyncFileOutStream::FlushPendingImpl() {
+    if (!m_queue) return winpp::error(6u, "io::AsyncFileOutStream::flush");
+    return detail::FlushQueue(m_queue, "io::AsyncFileOutStream::flush");
+}
+
 // ---------------------------------------------------------------------------
 // SyncConsoleOutStream
 // ---------------------------------------------------------------------------
@@ -3319,6 +3367,11 @@ inline IoTask<void> AsyncConsoleOutStream::FlushAsyncImpl() {
     }
     return detail::EnqueueFlush(m_queue, m_handle, m_hNative, true,
                                 "io::AsyncConsoleOutStream::FlushAsync");
+}
+
+inline result<void> AsyncConsoleOutStream::FlushPendingImpl() {
+    if (!m_queue) return winpp::error(6u, "io::AsyncConsoleOutStream::flush");
+    return detail::FlushQueue(m_queue, "io::AsyncConsoleOutStream::flush");
 }
 
 // ---------------------------------------------------------------------------
@@ -3629,6 +3682,665 @@ WINPP_INLINE unsigned long AllocationGranularity() noexcept {
 }
 
 }  // namespace mem
+}  // namespace winpp
+#endif
+
+// ============================================================
+// 来源: include/winpp/net/socket.hpp
+// ============================================================
+// WinAPI++ 网络 API（Winsock 2）：TCP / UDP / DNS / 地址端点
+//
+// 套接字使用统一 winpp::handle（HandleKind::socket）：
+//   - InternalSocketHandle 持有 SOCKET，最后一个 handle 副本释放时 closesocket；
+//   - WSAStartup/WSACleanup 由内部引用计数状态机自动管理，无需调用方初始化；
+//   - 所有阻塞/非阻塞细节沿用 Winsock 语义；错误码使用 WSAGetLastError()。
+
+#ifndef WIN32_LEAN_AND_MEAN
+#  define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#  define NOMINMAX
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
+
+#include <cstddef>
+#include <vector>
+
+namespace winpp {
+namespace net {
+
+enum class AddressFamily : int {
+    unspecified = AF_UNSPEC,
+    inet = AF_INET,
+    inet6 = AF_INET6
+};
+
+enum class SocketType : int {
+    stream = SOCK_STREAM,
+    datagram = SOCK_DGRAM,
+    raw = SOCK_RAW
+};
+
+enum class Protocol : int {
+    unspecified = 0,
+    tcp = IPPROTO_TCP,
+    udp = IPPROTO_UDP
+};
+
+enum class ShutdownHow : int {
+    receive = SD_RECEIVE,
+    send = SD_SEND,
+    both = SD_BOTH
+};
+
+// 通用端点（IPv4 / IPv6 均可）；由 ResolveHost / Accept / Get*Endpoint 产生。
+struct Endpoint {
+    sockaddr_storage storage;
+    int length;
+
+    Endpoint() noexcept : storage(), length(0) {}
+    bool IsValid() const noexcept {
+        return length > 0 && length <= static_cast<int>(sizeof(sockaddr_storage));
+    }
+};
+
+// ---- 套接字创建（返回 HandleKind::socket）----
+WINPP_NODISCARD WINPP_API result<handle> OpenSocket(
+    AddressFamily family, SocketType type, Protocol protocol = Protocol::unspecified);
+
+// ---- 绑定 / 监听 / 接收 / 连接 ----
+// host 为空表示任意本地地址（INADDR_ANY / in6addr_any）。
+WINPP_NODISCARD WINPP_API result<void> BindSocket(
+    const handle& sock, StringView host, unsigned short port);
+WINPP_NODISCARD WINPP_API result<void> BindSocket(
+    const handle& sock, const Endpoint& endpoint);
+
+WINPP_NODISCARD WINPP_API result<void> ListenSocket(
+    const handle& sock, int backlog = SOMAXCONN);
+WINPP_NODISCARD WINPP_API result<handle> AcceptSocket(const handle& listener);
+
+WINPP_NODISCARD WINPP_API result<void> ConnectSocket(
+    const handle& sock, StringView host, unsigned short port);
+WINPP_NODISCARD WINPP_API result<void> ConnectSocket(
+    const handle& sock, const Endpoint& endpoint);
+
+// ---- TCP 发送 / 接收（流式；发送可能部分完成）----
+WINPP_NODISCARD WINPP_API result<std::size_t> SendSocket(
+    const handle& sock, const void* data, std::size_t size, int flags = 0);
+WINPP_NODISCARD WINPP_API result<void> SendAllSocket(
+    const handle& sock, const void* data, std::size_t size);
+WINPP_NODISCARD WINPP_API result<std::size_t> ReceiveSocket(
+    const handle& sock, void* buffer, std::size_t size, int flags = 0);
+
+// ---- UDP 发送 / 接收 ----
+WINPP_NODISCARD WINPP_API result<std::size_t> SendToSocket(
+    const handle& sock, const void* data, std::size_t size,
+    const Endpoint& peer, int flags = 0);
+WINPP_NODISCARD WINPP_API result<std::size_t> ReceiveFromSocket(
+    const handle& sock, void* buffer, std::size_t size,
+    Endpoint& peer, int flags = 0);
+
+// ---- 关闭发送/接收方向（不释放套接字；释放由 handle RAII 完成）----
+WINPP_NODISCARD WINPP_API result<void> ShutdownSocket(
+    const handle& sock, ShutdownHow how = ShutdownHow::both);
+
+// ---- 套接字选项 ----
+WINPP_NODISCARD WINPP_API result<void> SetSocketOption(
+    const handle& sock, int level, int option, const void* value, int length);
+WINPP_NODISCARD WINPP_API result<std::vector<unsigned char> > GetSocketOption(
+    const handle& sock, int level, int option, int length);
+// 0 表示不超时（阻塞）；单位毫秒。
+WINPP_NODISCARD WINPP_API result<void> SetSocketTimeout(
+    const handle& sock, unsigned long timeout_ms, bool receive = true);
+WINPP_NODISCARD WINPP_API result<void> SetSocketNonBlocking(
+    const handle& sock, bool enabled);
+WINPP_NODISCARD WINPP_API result<void> SetSocketReuseAddress(
+    const handle& sock, bool enabled);
+WINPP_NODISCARD WINPP_API result<void> SetSocketNoDelay(
+    const handle& sock, bool enabled);
+
+// ---- 端点查询与 DNS ----
+WINPP_NODISCARD WINPP_API result<Endpoint> GetSocketLocalEndpoint(const handle& sock);
+WINPP_NODISCARD WINPP_API result<Endpoint> GetSocketPeerEndpoint(const handle& sock);
+
+WINPP_NODISCARD WINPP_API result<std::vector<Endpoint> > ResolveHost(
+    StringView host, unsigned short port,
+    AddressFamily family = AddressFamily::unspecified,
+    SocketType type = SocketType::stream);
+
+WINPP_NODISCARD WINPP_API AddressFamily EndpointFamily(const Endpoint& ep) noexcept;
+WINPP_NODISCARD WINPP_API unsigned short EndpointPort(const Endpoint& ep) noexcept;
+WINPP_NODISCARD WINPP_API result<String> EndpointHost(const Endpoint& ep);
+
+// 原生 SOCKET（逃生通道；调用方不得 closesocket，否则破坏 RAII）。
+WINPP_NODISCARD WINPP_API result<SOCKET> SocketGetNative(const handle& sock);
+
+}  // namespace net
+}  // namespace winpp
+
+#if defined(WINPP_HEADER_ONLY)
+
+// ============================================================
+// 来源: include/winpp/detail/socket.inl
+// ============================================================
+// 唯一实现源：Winsock 2 网络 API（全部 inline，三形态共用）
+
+#include <windows.h>
+
+#include <climits>
+#include <cstring>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace winpp {
+namespace detail {
+
+// 进程级 Winsock 引用计数：每个 socket 句柄 / DNS 解析持有一次租约。
+class WinsockState {
+public:
+    static WinsockState& Instance() {
+        static WinsockState* instance = new WinsockState();
+        return *instance;
+    }
+
+    result<void> Acquire() {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_refs == 0) {
+            WSADATA data;
+            ::ZeroMemory(&data, sizeof(data));
+            const int rc = ::WSAStartup(MAKEWORD(2, 2), &data);
+            if (rc != 0) return winpp::error(static_cast<unsigned long>(rc), "WSAStartup");
+        }
+        ++m_refs;
+        return result<void>();
+    }
+
+    void Release() noexcept {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_refs == 0) return;
+        --m_refs;
+        if (m_refs == 0) ::WSACleanup();
+    }
+
+private:
+    WinsockState() : m_refs(0) {}
+
+    std::mutex m_mutex;
+    unsigned int m_refs;
+};
+
+// HandleKind::socket 的真实对象：拥有 SOCKET，并持有 Winsock 运行期租约。
+struct InternalSocketHandle : InternalHandleBase {
+    SOCKET m_socket;
+
+    explicit InternalSocketHandle(SOCKET s) noexcept : m_socket(s) {}
+
+    ~InternalSocketHandle() {
+        if (m_socket != INVALID_SOCKET) {
+            ::closesocket(m_socket);
+            WinsockState::Instance().Release();
+        }
+    }
+
+    bool IsAlive() const noexcept override { return m_socket != INVALID_SOCKET; }
+};
+
+}  // namespace detail
+
+namespace net {
+namespace detail {
+
+inline winpp::error CaptureWsaError(const char* context) {
+    const int code = ::WSAGetLastError();
+    if (code == 0) {
+        return winpp::MakeError(winpp::WinPPErrorCode::lastErrorUnavailable, context);
+    }
+    return winpp::error(static_cast<unsigned long>(code), context);
+}
+
+inline std::shared_ptr<winpp::detail::InternalSocketHandle> ResolveSocket(
+    const handle& h, const char* context) {
+    (void)context;
+    return winpp::detail::resolveHandle<winpp::detail::InternalSocketHandle>(
+        h, winpp::HandleKind::socket);
+}
+
+inline result<std::vector<Endpoint> > ResolveEndpoints(
+    StringView host, unsigned short port, AddressFamily family,
+    SocketType type, bool passive) {
+    auto lease = winpp::detail::WinsockState::Instance().Acquire();
+    if (!lease) return lease.error();
+
+    struct ReleaseGuard {
+        ~ReleaseGuard() noexcept { winpp::detail::WinsockState::Instance().Release(); }
+    } guard;
+
+    std::string hostName;
+    const char* node = nullptr;
+    if (!host.empty()) {
+        hostName.assign(host.data(), host.size());
+        node = hostName.c_str();
+    }
+
+    const std::string portText = std::to_string(static_cast<unsigned int>(port));
+    addrinfo hints;
+    ::ZeroMemory(&hints, sizeof(hints));
+    hints.ai_family = static_cast<int>(family);
+    hints.ai_socktype = static_cast<int>(type);
+    hints.ai_protocol = 0;
+    hints.ai_flags = passive ? AI_PASSIVE : 0;
+
+    addrinfo* list = nullptr;
+    const int rc = ::getaddrinfo(node, portText.c_str(), &hints, &list);
+    if (rc != 0) return winpp::error(static_cast<unsigned long>(rc), "getaddrinfo");
+
+    std::vector<Endpoint> out;
+    for (addrinfo* ai = list; ai != nullptr; ai = ai->ai_next) {
+        if (ai->ai_addr == nullptr || ai->ai_addrlen == 0 ||
+            ai->ai_addrlen > sizeof(sockaddr_storage)) {
+            continue;
+        }
+        Endpoint ep;
+        std::memcpy(&ep.storage, ai->ai_addr, ai->ai_addrlen);
+        ep.length = static_cast<int>(ai->ai_addrlen);
+        out.push_back(ep);
+    }
+    ::freeaddrinfo(list);
+
+    if (out.empty()) return winpp::error(11001u, "getaddrinfo");  // WSAHOST_NOT_FOUND
+    return out;
+}
+
+}  // namespace detail
+
+WINPP_INLINE result<handle> OpenSocket(AddressFamily family, SocketType type,
+                                       Protocol protocol) {
+    auto lease = winpp::detail::WinsockState::Instance().Acquire();
+    if (!lease) return lease.error();
+
+    const SOCKET s = ::socket(static_cast<int>(family), static_cast<int>(type),
+                              static_cast<int>(protocol));
+    if (s == INVALID_SOCKET) {
+        winpp::error err = detail::CaptureWsaError("socket");
+        winpp::detail::WinsockState::Instance().Release();
+        return err;
+    }
+    return winpp::detail::makeHandle<winpp::detail::InternalSocketHandle>(
+        winpp::HandleKind::socket, s);
+}
+
+WINPP_INLINE result<void> BindSocket(const handle& sock, const Endpoint& endpoint) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(sock, "net::BindSocket");
+    if (!p) return winpp::error(6u, "net::BindSocket");
+    if (!endpoint.IsValid()) return winpp::error(87u, "net::BindSocket");
+
+    if (::bind(p->m_socket, reinterpret_cast<const sockaddr*>(&endpoint.storage),
+               endpoint.length) == SOCKET_ERROR) {
+        return detail::CaptureWsaError("bind");
+    }
+    return result<void>();
+}
+
+WINPP_INLINE result<void> BindSocket(const handle& sock, StringView host,
+                                     unsigned short port) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(sock, "net::BindSocket");
+    if (!p) return winpp::error(6u, "net::BindSocket");
+
+    auto endpoints = detail::ResolveEndpoints(
+        host, port, AddressFamily::unspecified, SocketType::stream, true);
+    if (!endpoints) return endpoints.error();
+
+    winpp::error last;
+    const std::vector<Endpoint>& list = endpoints.value();
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        if (::bind(p->m_socket,
+                   reinterpret_cast<const sockaddr*>(&list[i].storage),
+                   list[i].length) == 0) {
+            return result<void>();
+        }
+        last = detail::CaptureWsaError("bind");
+    }
+    if (last) return last;
+    return winpp::error(10022u, "bind");  // WSAEINVAL
+}
+
+WINPP_INLINE result<void> ListenSocket(const handle& sock, int backlog) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(sock, "net::ListenSocket");
+    if (!p) return winpp::error(6u, "net::ListenSocket");
+
+    if (::listen(p->m_socket, backlog) == SOCKET_ERROR) {
+        return detail::CaptureWsaError("listen");
+    }
+    return result<void>();
+}
+
+WINPP_INLINE result<handle> AcceptSocket(const handle& listenerHandle) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(listenerHandle, "net::AcceptSocket");
+    if (!p) return winpp::error(6u, "net::AcceptSocket");
+
+    auto lease = winpp::detail::WinsockState::Instance().Acquire();
+    if (!lease) return lease.error();
+
+    const SOCKET s = ::accept(p->m_socket, nullptr, nullptr);
+    if (s == INVALID_SOCKET) {
+        winpp::error err = detail::CaptureWsaError("accept");
+        winpp::detail::WinsockState::Instance().Release();
+        return err;
+    }
+    return winpp::detail::makeHandle<winpp::detail::InternalSocketHandle>(
+        winpp::HandleKind::socket, s);
+}
+
+WINPP_INLINE result<void> ConnectSocket(const handle& sock, const Endpoint& endpoint) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(sock, "net::ConnectSocket");
+    if (!p) return winpp::error(6u, "net::ConnectSocket");
+    if (!endpoint.IsValid()) return winpp::error(87u, "net::ConnectSocket");
+
+    if (::connect(p->m_socket, reinterpret_cast<const sockaddr*>(&endpoint.storage),
+                  endpoint.length) == SOCKET_ERROR) {
+        return detail::CaptureWsaError("connect");
+    }
+    return result<void>();
+}
+
+WINPP_INLINE result<void> ConnectSocket(const handle& sock, StringView host,
+                                        unsigned short port) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(sock, "net::ConnectSocket");
+    if (!p) return winpp::error(6u, "net::ConnectSocket");
+    if (host.empty()) return winpp::error(87u, "net::ConnectSocket");
+
+    auto endpoints = detail::ResolveEndpoints(
+        host, port, AddressFamily::unspecified, SocketType::stream, false);
+    if (!endpoints) return endpoints.error();
+
+    winpp::error last;
+    const std::vector<Endpoint>& list = endpoints.value();
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        if (::connect(p->m_socket,
+                      reinterpret_cast<const sockaddr*>(&list[i].storage),
+                      list[i].length) == 0) {
+            return result<void>();
+        }
+        last = detail::CaptureWsaError("connect");
+    }
+    if (last) return last;
+    return winpp::error(10022u, "connect");  // WSAEINVAL
+}
+
+WINPP_INLINE result<std::size_t> SendSocket(const handle& sock, const void* data,
+                                           std::size_t size, int flags) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(sock, "net::SendSocket");
+    if (!p) return winpp::error(6u, "net::SendSocket");
+    if (size == 0) return static_cast<std::size_t>(0);
+    if (data == nullptr) return winpp::error(87u, "net::SendSocket");
+
+    const int want = size > static_cast<std::size_t>(INT_MAX)
+                         ? INT_MAX
+                         : static_cast<int>(size);
+    const int n = ::send(p->m_socket, static_cast<const char*>(data), want, flags);
+    if (n == SOCKET_ERROR) return detail::CaptureWsaError("send");
+    return static_cast<std::size_t>(n);
+}
+
+WINPP_INLINE result<void> SendAllSocket(const handle& sock, const void* data,
+                                        std::size_t size) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(sock, "net::SendAllSocket");
+    if (!p) return winpp::error(6u, "net::SendAllSocket");
+    if (size == 0) return result<void>();
+    if (data == nullptr) return winpp::error(87u, "net::SendAllSocket");
+
+    const char* bytes = static_cast<const char*>(data);
+    std::size_t left = size;
+    while (left > 0) {
+        const int want = left > static_cast<std::size_t>(INT_MAX)
+                             ? INT_MAX
+                             : static_cast<int>(left);
+        const int n = ::send(p->m_socket, bytes, want, 0);
+        if (n == SOCKET_ERROR) return detail::CaptureWsaError("send");
+        if (n == 0) return winpp::error(static_cast<unsigned long>(WSAECONNRESET),
+                                        "net::SendAllSocket");
+        bytes += n;
+        left -= static_cast<std::size_t>(n);
+    }
+    return result<void>();
+}
+
+WINPP_INLINE result<std::size_t> ReceiveSocket(const handle& sock, void* buffer,
+                                              std::size_t size, int flags) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(sock, "net::ReceiveSocket");
+    if (!p) return winpp::error(6u, "net::ReceiveSocket");
+    if (size == 0) return static_cast<std::size_t>(0);
+    if (buffer == nullptr) return winpp::error(87u, "net::ReceiveSocket");
+
+    const int want = size > static_cast<std::size_t>(INT_MAX)
+                         ? INT_MAX
+                         : static_cast<int>(size);
+    const int n = ::recv(p->m_socket, static_cast<char*>(buffer), want, flags);
+    if (n == SOCKET_ERROR) return detail::CaptureWsaError("recv");
+    return static_cast<std::size_t>(n);
+}
+
+WINPP_INLINE result<std::size_t> SendToSocket(const handle& sock, const void* data,
+                                              std::size_t size, const Endpoint& peer,
+                                              int flags) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(sock, "net::SendToSocket");
+    if (!p) return winpp::error(6u, "net::SendToSocket");
+    if (!peer.IsValid()) return winpp::error(87u, "net::SendToSocket");
+    if (size == 0) return static_cast<std::size_t>(0);
+    if (data == nullptr) return winpp::error(87u, "net::SendToSocket");
+
+    const int want = size > static_cast<std::size_t>(INT_MAX)
+                         ? INT_MAX
+                         : static_cast<int>(size);
+    const int n = ::sendto(p->m_socket, static_cast<const char*>(data), want, flags,
+                           reinterpret_cast<const sockaddr*>(&peer.storage),
+                           peer.length);
+    if (n == SOCKET_ERROR) return detail::CaptureWsaError("sendto");
+    return static_cast<std::size_t>(n);
+}
+
+WINPP_INLINE result<std::size_t> ReceiveFromSocket(const handle& sock, void* buffer,
+                                                  std::size_t size, Endpoint& peer,
+                                                  int flags) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(sock, "net::ReceiveFromSocket");
+    if (!p) return winpp::error(6u, "net::ReceiveFromSocket");
+    if (size == 0) return static_cast<std::size_t>(0);
+    if (buffer == nullptr) return winpp::error(87u, "net::ReceiveFromSocket");
+
+    const int want = size > static_cast<std::size_t>(INT_MAX)
+                         ? INT_MAX
+                         : static_cast<int>(size);
+    sockaddr_storage from;
+    ::ZeroMemory(&from, sizeof(from));
+    int fromLen = static_cast<int>(sizeof(from));
+    const int n = ::recvfrom(p->m_socket, static_cast<char*>(buffer), want, flags,
+                             reinterpret_cast<sockaddr*>(&from), &fromLen);
+    if (n == SOCKET_ERROR) return detail::CaptureWsaError("recvfrom");
+
+    peer.storage = from;
+    peer.length = fromLen;
+    return static_cast<std::size_t>(n);
+}
+
+WINPP_INLINE result<void> ShutdownSocket(const handle& sock, ShutdownHow how) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(sock, "net::ShutdownSocket");
+    if (!p) return winpp::error(6u, "net::ShutdownSocket");
+
+    if (::shutdown(p->m_socket, static_cast<int>(how)) == SOCKET_ERROR) {
+        return detail::CaptureWsaError("shutdown");
+    }
+    return result<void>();
+}
+
+WINPP_INLINE result<void> SetSocketOption(const handle& sock, int level, int option,
+                                          const void* value, int length) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(sock, "net::SetSocketOption");
+    if (!p) return winpp::error(6u, "net::SetSocketOption");
+    if (length < 0 || (length > 0 && value == nullptr)) {
+        return winpp::error(87u, "net::SetSocketOption");
+    }
+
+    if (::setsockopt(p->m_socket, level, option,
+                     static_cast<const char*>(value), length) == SOCKET_ERROR) {
+        return detail::CaptureWsaError("setsockopt");
+    }
+    return result<void>();
+}
+
+WINPP_INLINE result<std::vector<unsigned char> > GetSocketOption(
+    const handle& sock, int level, int option, int length) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(sock, "net::GetSocketOption");
+    if (!p) return winpp::error(6u, "net::GetSocketOption");
+    if (length <= 0) return winpp::error(87u, "net::GetSocketOption");
+
+    std::vector<unsigned char> buf(static_cast<std::size_t>(length));
+    int optLen = length;
+    if (::getsockopt(p->m_socket, level, option,
+                     reinterpret_cast<char*>(buf.data()), &optLen) == SOCKET_ERROR) {
+        return detail::CaptureWsaError("getsockopt");
+    }
+    if (optLen < 0) optLen = 0;
+    if (static_cast<std::size_t>(optLen) > buf.size()) optLen = static_cast<int>(buf.size());
+    buf.resize(static_cast<std::size_t>(optLen));
+    return buf;
+}
+
+WINPP_INLINE result<void> SetSocketTimeout(const handle& sock, unsigned long timeout_ms,
+                                           bool receive) {
+    const DWORD ms = static_cast<DWORD>(timeout_ms);
+    return SetSocketOption(sock, SOL_SOCKET, receive ? SO_RCVTIMEO : SO_SNDTIMEO,
+                           &ms, static_cast<int>(sizeof(ms)));
+}
+
+WINPP_INLINE result<void> SetSocketNonBlocking(const handle& sock, bool enabled) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(sock, "net::SetSocketNonBlocking");
+    if (!p) return winpp::error(6u, "net::SetSocketNonBlocking");
+
+    u_long mode = enabled ? 1ul : 0ul;
+    if (::ioctlsocket(p->m_socket, FIONBIO, &mode) == SOCKET_ERROR) {
+        return detail::CaptureWsaError("ioctlsocket");
+    }
+    return result<void>();
+}
+
+WINPP_INLINE result<void> SetSocketReuseAddress(const handle& sock, bool enabled) {
+    BOOL flag = enabled ? TRUE : FALSE;
+    return SetSocketOption(sock, SOL_SOCKET, SO_REUSEADDR, &flag,
+                           static_cast<int>(sizeof(flag)));
+}
+
+WINPP_INLINE result<void> SetSocketNoDelay(const handle& sock, bool enabled) {
+    BOOL flag = enabled ? TRUE : FALSE;
+    return SetSocketOption(sock, IPPROTO_TCP, TCP_NODELAY, &flag,
+                           static_cast<int>(sizeof(flag)));
+}
+
+WINPP_INLINE result<Endpoint> GetSocketLocalEndpoint(const handle& sock) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(sock, "net::GetSocketLocalEndpoint");
+    if (!p) return winpp::error(6u, "net::GetSocketLocalEndpoint");
+
+    sockaddr_storage storage;
+    ::ZeroMemory(&storage, sizeof(storage));
+    int len = static_cast<int>(sizeof(storage));
+    if (::getsockname(p->m_socket, reinterpret_cast<sockaddr*>(&storage), &len) == SOCKET_ERROR) {
+        return detail::CaptureWsaError("getsockname");
+    }
+
+    Endpoint ep;
+    ep.storage = storage;
+    ep.length = len;
+    return ep;
+}
+
+WINPP_INLINE result<Endpoint> GetSocketPeerEndpoint(const handle& sock) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(sock, "net::GetSocketPeerEndpoint");
+    if (!p) return winpp::error(6u, "net::GetSocketPeerEndpoint");
+
+    sockaddr_storage storage;
+    ::ZeroMemory(&storage, sizeof(storage));
+    int len = static_cast<int>(sizeof(storage));
+    if (::getpeername(p->m_socket, reinterpret_cast<sockaddr*>(&storage), &len) == SOCKET_ERROR) {
+        return detail::CaptureWsaError("getpeername");
+    }
+
+    Endpoint ep;
+    ep.storage = storage;
+    ep.length = len;
+    return ep;
+}
+
+WINPP_INLINE result<std::vector<Endpoint> > ResolveHost(
+    StringView host, unsigned short port, AddressFamily family, SocketType type) {
+    if (host.empty()) return winpp::error(87u, "net::ResolveHost");
+    return detail::ResolveEndpoints(host, port, family, type, false);
+}
+
+WINPP_INLINE AddressFamily EndpointFamily(const Endpoint& ep) noexcept {
+    if (!ep.IsValid()) return AddressFamily::unspecified;
+    const ADDRESS_FAMILY f = reinterpret_cast<const sockaddr*>(&ep.storage)->sa_family;
+    if (f == AF_INET) return AddressFamily::inet;
+    if (f == AF_INET6) return AddressFamily::inet6;
+    return AddressFamily::unspecified;
+}
+
+WINPP_INLINE unsigned short EndpointPort(const Endpoint& ep) noexcept {
+    const AddressFamily family = EndpointFamily(ep);
+    if (family == AddressFamily::inet) {
+        return ::ntohs(reinterpret_cast<const sockaddr_in*>(&ep.storage)->sin_port);
+    }
+    if (family == AddressFamily::inet6) {
+        return ::ntohs(reinterpret_cast<const sockaddr_in6*>(&ep.storage)->sin6_port);
+    }
+    return 0u;
+}
+
+WINPP_INLINE result<String> EndpointHost(const Endpoint& ep) {
+    if (!ep.IsValid()) return winpp::error(87u, "net::EndpointHost");
+
+    auto lease = winpp::detail::WinsockState::Instance().Acquire();
+    if (!lease) return lease.error();
+    struct ReleaseGuard {
+        ~ReleaseGuard() noexcept { winpp::detail::WinsockState::Instance().Release(); }
+    } guard;
+
+    char host[NI_MAXHOST];
+    const int rc = ::getnameinfo(reinterpret_cast<const sockaddr*>(&ep.storage),
+                                 ep.length, host, NI_MAXHOST, nullptr, 0,
+                                 NI_NUMERICHOST);
+    if (rc != 0) return winpp::error(static_cast<unsigned long>(rc), "getnameinfo");
+    return String(host);
+}
+
+WINPP_INLINE result<SOCKET> SocketGetNative(const handle& sock) {
+    std::shared_ptr<winpp::detail::InternalSocketHandle> p =
+        detail::ResolveSocket(sock, "net::SocketGetNative");
+    if (!p) return winpp::error(6u, "net::SocketGetNative");
+    return p->m_socket;
+}
+
+}  // namespace net
 }  // namespace winpp
 #endif
 
@@ -5095,6 +5807,334 @@ WINPP_INLINE result<HMODULE> ModuleGetNative(const handle& module) {
             module, winpp::HandleKind::module);
     if (!p) return winpp::error(6u, "sys::ModuleGetNative");
     return p->m_hModule;
+}
+
+}  // namespace sys
+}  // namespace winpp
+#endif
+
+// ============================================================
+// 来源: include/winpp/sys/token.hpp
+// ============================================================
+// WinAPI++ 安全令牌（Access Token）API
+//
+// 令牌句柄使用 HandleKind::token，内部 InternalTokenHandle 拥有 HANDLE，
+// 最后一个 handle 副本释放时 CloseHandle。
+
+
+
+#ifndef WIN32_LEAN_AND_MEAN
+#  define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#  define NOMINMAX
+#endif
+#include <windows.h>
+
+#include <cstddef>
+#include <vector>
+
+namespace winpp {
+namespace sys {
+
+enum class TokenType : int {
+    primary = TokenPrimary,
+    impersonation = TokenImpersonation
+};
+
+enum class ImpersonationLevel : int {
+    anonymous = SecurityAnonymous,
+    identification = SecurityIdentification,
+    impersonation = SecurityImpersonation,
+    delegation = SecurityDelegation
+};
+
+// 打开当前进程令牌（GetCurrentProcess + OpenProcessToken）。
+WINPP_NODISCARD WINPP_API result<handle> TokenOpenProcess(
+    unsigned long access = TOKEN_QUERY);
+
+// 打开指定进程（HandleKind::process）的令牌。
+WINPP_NODISCARD WINPP_API result<handle> TokenOpenProcess(
+    const handle& process, unsigned long access = TOKEN_QUERY);
+
+// 打开当前线程的模拟令牌（OpenThreadToken）；无线程令牌时返回 ERROR_NO_TOKEN (1008)。
+WINPP_NODISCARD WINPP_API result<handle> TokenOpenThread(
+    unsigned long access = TOKEN_QUERY, bool openAsSelf = false);
+
+// 复制令牌（DuplicateTokenEx）。
+WINPP_NODISCARD WINPP_API result<handle> TokenDuplicate(
+    const handle& token, unsigned long desiredAccess = TOKEN_ALL_ACCESS,
+    TokenType type = TokenType::impersonation,
+    ImpersonationLevel level = ImpersonationLevel::impersonation);
+
+// 令牌信息（GetTokenInformation 两段缓冲；infoClass 为 TOKEN_INFORMATION_CLASS 值）。
+WINPP_NODISCARD WINPP_API result<std::vector<unsigned char> > TokenQuery(
+    const handle& token, int infoClass);
+
+// 常见类型化查询。
+WINPP_NODISCARD WINPP_API result<bool> TokenElevated(const handle& token);
+WINPP_NODISCARD WINPP_API result<String> TokenUserSid(const handle& token);
+
+// 权限（LUID / 启用 / 查询）。
+WINPP_NODISCARD WINPP_API result<LUID> TokenPrivilegeValue(StringView name);
+WINPP_NODISCARD WINPP_API result<void> TokenSetPrivilege(
+    const handle& token, StringView name, bool enable = true);
+WINPP_NODISCARD WINPP_API result<bool> TokenHasPrivilege(
+    const handle& token, StringView name);
+
+// 模拟 / 结束模拟（ImpersonateLoggedOnUser / RevertToSelf）。
+WINPP_NODISCARD WINPP_API result<void> TokenImpersonate(const handle& token);
+WINPP_NODISCARD WINPP_API result<void> TokenRevertToSelf();
+
+// 原生 HANDLE（逃生通道；调用方不得 CloseHandle）。
+WINPP_NODISCARD WINPP_API result<HANDLE> TokenGetNative(const handle& token);
+
+}  // namespace sys
+}  // namespace winpp
+
+#if defined(WINPP_HEADER_ONLY)
+
+// ============================================================
+// 来源: include/winpp/detail/token.inl
+// ============================================================
+// 唯一实现源：安全令牌 API
+
+#ifndef WIN32_LEAN_AND_MEAN
+#  define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#  define NOMINMAX
+#endif
+#include <windows.h>
+#include <sddl.h>
+
+#include <cstring>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace winpp {
+namespace detail {
+
+struct InternalTokenHandle : InternalHandleBase {
+    HANDLE m_token;
+
+    explicit InternalTokenHandle(HANDLE h) noexcept : m_token(h) {}
+
+    ~InternalTokenHandle() {
+        if (m_token != nullptr && m_token != INVALID_HANDLE_VALUE) {
+            ::CloseHandle(m_token);
+        }
+    }
+
+    bool IsAlive() const noexcept override {
+        return m_token != nullptr && m_token != INVALID_HANDLE_VALUE;
+    }
+};
+
+}  // namespace detail
+
+namespace sys {
+
+WINPP_INLINE result<handle> TokenOpenProcess(unsigned long access) {
+    HANDLE h = nullptr;
+    if (!::OpenProcessToken(::GetCurrentProcess(), static_cast<DWORD>(access), &h)) {
+        return winpp::CaptureLastError("OpenProcessToken");
+    }
+    return winpp::detail::makeHandle<winpp::detail::InternalTokenHandle>(
+        winpp::HandleKind::token, h);
+}
+
+WINPP_INLINE result<handle> TokenOpenProcess(const handle& process, unsigned long access) {
+    auto native = winpp::sys::GetNative(process);
+    if (!native) return native.error();
+
+    HANDLE h = nullptr;
+    if (!::OpenProcessToken(native.value(), static_cast<DWORD>(access), &h)) {
+        return winpp::CaptureLastError("OpenProcessToken");
+    }
+    return winpp::detail::makeHandle<winpp::detail::InternalTokenHandle>(
+        winpp::HandleKind::token, h);
+}
+
+WINPP_INLINE result<handle> TokenOpenThread(unsigned long access, bool openAsSelf) {
+    HANDLE h = nullptr;
+    if (!::OpenThreadToken(::GetCurrentThread(), static_cast<DWORD>(access),
+                           openAsSelf ? TRUE : FALSE, &h)) {
+        return winpp::CaptureLastError("OpenThreadToken");
+    }
+    return winpp::detail::makeHandle<winpp::detail::InternalTokenHandle>(
+        winpp::HandleKind::token, h);
+}
+
+WINPP_INLINE result<handle> TokenDuplicate(const handle& token, unsigned long desiredAccess,
+                                           TokenType type, ImpersonationLevel level) {
+    std::shared_ptr<winpp::detail::InternalTokenHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalTokenHandle>(
+            token, winpp::HandleKind::token);
+    if (!p) return winpp::error(6u, "sys::TokenDuplicate");
+
+    HANDLE h = nullptr;
+    if (!::DuplicateTokenEx(p->m_token, static_cast<DWORD>(desiredAccess), nullptr,
+                            static_cast<SECURITY_IMPERSONATION_LEVEL>(static_cast<int>(level)),
+                            static_cast<TOKEN_TYPE>(static_cast<int>(type)), &h)) {
+        return winpp::CaptureLastError("DuplicateTokenEx");
+    }
+    return winpp::detail::makeHandle<winpp::detail::InternalTokenHandle>(
+        winpp::HandleKind::token, h);
+}
+
+WINPP_INLINE result<std::vector<unsigned char> > TokenQuery(const handle& token, int infoClass) {
+    std::shared_ptr<winpp::detail::InternalTokenHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalTokenHandle>(
+            token, winpp::HandleKind::token);
+    if (!p) return winpp::error(6u, "sys::TokenQuery");
+
+    const TOKEN_INFORMATION_CLASS cls = static_cast<TOKEN_INFORMATION_CLASS>(infoClass);
+    DWORD needed = 0;
+    ::SetLastError(ERROR_SUCCESS);
+    if (!::GetTokenInformation(p->m_token, cls, nullptr, 0, &needed)) {
+        const DWORD err = ::GetLastError();
+        // 某些信息类别（如 TokenElevation）返回 ERROR_BAD_LENGTH(24) 且同时给出 needed；
+        // 只要 needed > 0 就继续按所需缓冲查询。
+        if (needed == 0) {
+            if (err == ERROR_SUCCESS) return winpp::error(122u, "GetTokenInformation");
+            return winpp::error(static_cast<unsigned long>(err), "GetTokenInformation");
+        }
+    }
+    if (needed == 0) return winpp::error(122u, "GetTokenInformation");
+
+    std::vector<unsigned char> buf(static_cast<std::size_t>(needed));
+    DWORD written = 0;
+    if (!::GetTokenInformation(p->m_token, cls, buf.data(), needed, &written)) {
+        return winpp::CaptureLastError("GetTokenInformation");
+    }
+    if (written > 0 && written < buf.size()) {
+        buf.resize(static_cast<std::size_t>(written));
+    }
+    return buf;
+}
+
+WINPP_INLINE result<bool> TokenElevated(const handle& token) {
+    auto data = TokenQuery(token, static_cast<int>(TokenElevation));
+    if (!data) return data.error();
+    if (data.value().size() < sizeof(TOKEN_ELEVATION)) {
+        return winpp::error(13u, "sys::TokenElevated");  // ERROR_INVALID_DATA
+    }
+    TOKEN_ELEVATION elev;
+    ::ZeroMemory(&elev, sizeof(elev));
+    std::memcpy(&elev, data.value().data(), sizeof(elev));
+    return elev.TokenIsElevated != 0;
+}
+
+WINPP_INLINE result<String> TokenUserSid(const handle& token) {
+    auto data = TokenQuery(token, static_cast<int>(TokenUser));
+    if (!data) return data.error();
+    if (data.value().size() < sizeof(TOKEN_USER)) {
+        return winpp::error(13u, "sys::TokenUserSid");
+    }
+
+    TOKEN_USER user;
+    ::ZeroMemory(&user, sizeof(user));
+    std::memcpy(&user, data.value().data(), sizeof(user));
+
+    LPWSTR sidText = nullptr;
+    if (!::ConvertSidToStringSidW(user.User.Sid, &sidText)) {
+        return winpp::CaptureLastError("ConvertSidToStringSidW");
+    }
+    const std::wstring wide(sidText);
+    ::LocalFree(sidText);
+    return winpp::ToUtf8(winpp::WStringView(wide.data(), wide.size()));
+}
+
+WINPP_INLINE result<LUID> TokenPrivilegeValue(StringView name) {
+    if (name.empty()) return winpp::error(87u, "sys::TokenPrivilegeValue");
+    const winpp::WideString wname(name);
+    LUID luid;
+    ::ZeroMemory(&luid, sizeof(luid));
+    if (!::LookupPrivilegeValueW(nullptr, wname.c_str(), &luid)) {
+        return winpp::CaptureLastError("LookupPrivilegeValueW");
+    }
+    return luid;
+}
+
+WINPP_INLINE result<void> TokenSetPrivilege(const handle& token, StringView name, bool enable) {
+    std::shared_ptr<winpp::detail::InternalTokenHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalTokenHandle>(
+            token, winpp::HandleKind::token);
+    if (!p) return winpp::error(6u, "sys::TokenSetPrivilege");
+
+    auto luid = TokenPrivilegeValue(name);
+    if (!luid) return luid.error();
+
+    TOKEN_PRIVILEGES tp;
+    ::ZeroMemory(&tp, sizeof(tp));
+    tp.PrivilegeCount = 1;
+    tp.Privileges[0].Luid = luid.value();
+    tp.Privileges[0].Attributes = enable ? SE_PRIVILEGE_ENABLED : 0;
+
+    ::SetLastError(ERROR_SUCCESS);
+    if (!::AdjustTokenPrivileges(p->m_token, FALSE, &tp,
+                                 static_cast<DWORD>(sizeof(tp)), nullptr, nullptr)) {
+        return winpp::CaptureLastError("AdjustTokenPrivileges");
+    }
+    if (::GetLastError() == ERROR_NOT_ALL_ASSIGNED) {
+        return winpp::error(static_cast<unsigned long>(ERROR_NOT_ALL_ASSIGNED),
+                            "AdjustTokenPrivileges");
+    }
+    return result<void>();
+}
+
+WINPP_INLINE result<bool> TokenHasPrivilege(const handle& token, StringView name) {
+    auto luid = TokenPrivilegeValue(name);
+    if (!luid) return luid.error();
+
+    auto data = TokenQuery(token, static_cast<int>(TokenPrivileges));
+    if (!data) return data.error();
+    if (data.value().size() < sizeof(DWORD)) return winpp::error(13u, "sys::TokenHasPrivilege");
+
+    const TOKEN_PRIVILEGES* tp = reinterpret_cast<const TOKEN_PRIVILEGES*>(data.value().data());
+    const DWORD count = tp->PrivilegeCount;
+    const std::size_t bytesNeeded =
+        sizeof(DWORD) + static_cast<std::size_t>(count) * sizeof(LUID_AND_ATTRIBUTES);
+    if (count > 4096u || data.value().size() < bytesNeeded) {
+        return winpp::error(13u, "sys::TokenHasPrivilege");
+    }
+
+    for (DWORD i = 0; i < count; ++i) {
+        const LUID_AND_ATTRIBUTES& entry = tp->Privileges[i];
+        if (entry.Luid.LowPart == luid.value().LowPart &&
+            entry.Luid.HighPart == luid.value().HighPart) {
+            return (entry.Attributes & SE_PRIVILEGE_ENABLED) != 0;
+        }
+    }
+    return false;
+}
+
+WINPP_INLINE result<void> TokenImpersonate(const handle& token) {
+    std::shared_ptr<winpp::detail::InternalTokenHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalTokenHandle>(
+            token, winpp::HandleKind::token);
+    if (!p) return winpp::error(6u, "sys::TokenImpersonate");
+
+    if (!::ImpersonateLoggedOnUser(p->m_token)) {
+        return winpp::CaptureLastError("ImpersonateLoggedOnUser");
+    }
+    return result<void>();
+}
+
+WINPP_INLINE result<void> TokenRevertToSelf() {
+    if (!::RevertToSelf()) return winpp::CaptureLastError("RevertToSelf");
+    return result<void>();
+}
+
+WINPP_INLINE result<HANDLE> TokenGetNative(const handle& token) {
+    std::shared_ptr<winpp::detail::InternalTokenHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalTokenHandle>(
+            token, winpp::HandleKind::token);
+    if (!p) return winpp::error(6u, "sys::TokenGetNative");
+    return p->m_token;
 }
 
 }  // namespace sys

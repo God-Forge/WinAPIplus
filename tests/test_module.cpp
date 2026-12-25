@@ -33,10 +33,11 @@ WINPP_TEST_CASE("模块：加载 DLL、取导出符号与释放") {
     auto sym = winpp::sys::ModuleSymbol(m.value(), "GetCurrentProcessId");
     WINPP_CHECK(static_cast<bool>(sym));
     if (sym) {
-        typedef DWORD (WINAPI *GetCurrentProcessIdFn)();
-        GetCurrentProcessIdFn fn = reinterpret_cast<GetCurrentProcessIdFn>(sym.value());
-        WINPP_CHECK(fn != nullptr);
-        if (fn) WINPP_CHECK_EQ(fn(), ::GetCurrentProcessId());
+        WINPP_CHECK(sym.value() != nullptr);
+        // FARPROC 就是 INT_PTR (WINAPI*)()，直接调用避免函数指针类型强转告警。
+        if (sym.value() != nullptr) {
+            WINPP_CHECK_EQ(sym.value()(), static_cast<INT_PTR>(::GetCurrentProcessId()));
+        }
     }
 
     auto missing = winpp::sys::ModuleSymbol(m.value(), "NoSuchSymbol_WinAPPTests_12345");

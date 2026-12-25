@@ -412,6 +412,18 @@ inline IoTask<void> EnqueueFlush(
     return IoTask<void>(core);
 }
 
+// 队列屏障：等待调用前已提交到该 SerialQueue 的所有任务完成，不产生 I/O。
+inline result<void> FlushQueue(const std::shared_ptr<SerialQueue>& queue,
+                               const char* context) {
+    if (!queue) return winpp::error(6u, context);
+
+    std::shared_ptr<TaskState<void> > core = std::make_shared<TaskState<void> >();
+    queue->Enqueue([core]() {
+        core->Complete(result<void>());
+    });
+    return IoTask<void>(core).Wait();
+}
+
 }  // namespace detail
 
 // ---------------------------------------------------------------------------
@@ -421,6 +433,13 @@ inline Stream::Stream() noexcept : m_handle(), m_hNative(nullptr), m_valid(false
 inline Stream::~Stream() {}
 inline bool Stream::IsValid() const noexcept {
     return m_valid && !detail::IsInvalidHandle(m_hNative) && winpp::IsValid(m_handle);
+}
+inline result<void> Stream::FlushPendingImpl() {
+    return result<void>();
+}
+inline result<void> Stream::flush() {
+    if (!IsValid()) return winpp::error(6u, "io::Stream::flush");
+    return FlushPendingImpl();
 }
 
 inline InStream::InStream() noexcept : Stream() {}
@@ -648,6 +667,11 @@ inline IoTask<std::vector<unsigned char> > AsyncFileInStream::ReadAllAsyncImpl()
                                   "io::AsyncFileInStream::ReadAllAsync");
 }
 
+inline result<void> AsyncFileInStream::FlushPendingImpl() {
+    if (!m_queue) return winpp::error(6u, "io::AsyncFileInStream::flush");
+    return detail::FlushQueue(m_queue, "io::AsyncFileInStream::flush");
+}
+
 // ---------------------------------------------------------------------------
 // SyncConsoleInStream / AsyncConsoleInStream
 // ---------------------------------------------------------------------------
@@ -702,6 +726,11 @@ inline IoTask<std::vector<unsigned char> > AsyncConsoleInStream::ReadAllAsyncImp
     }
     return detail::EnqueueReadAll(m_queue, m_handle, m_hNative,
                                   "io::AsyncConsoleInStream::ReadAllAsync");
+}
+
+inline result<void> AsyncConsoleInStream::FlushPendingImpl() {
+    if (!m_queue) return winpp::error(6u, "io::AsyncConsoleInStream::flush");
+    return detail::FlushQueue(m_queue, "io::AsyncConsoleInStream::flush");
 }
 
 // ---------------------------------------------------------------------------
@@ -794,6 +823,11 @@ inline IoTask<void> AsyncFileOutStream::FlushAsyncImpl() {
                                 "io::AsyncFileOutStream::FlushAsync");
 }
 
+inline result<void> AsyncFileOutStream::FlushPendingImpl() {
+    if (!m_queue) return winpp::error(6u, "io::AsyncFileOutStream::flush");
+    return detail::FlushQueue(m_queue, "io::AsyncFileOutStream::flush");
+}
+
 // ---------------------------------------------------------------------------
 // SyncConsoleOutStream
 // ---------------------------------------------------------------------------
@@ -881,6 +915,11 @@ inline IoTask<void> AsyncConsoleOutStream::FlushAsyncImpl() {
     }
     return detail::EnqueueFlush(m_queue, m_handle, m_hNative, true,
                                 "io::AsyncConsoleOutStream::FlushAsync");
+}
+
+inline result<void> AsyncConsoleOutStream::FlushPendingImpl() {
+    if (!m_queue) return winpp::error(6u, "io::AsyncConsoleOutStream::flush");
+    return detail::FlushQueue(m_queue, "io::AsyncConsoleOutStream::flush");
 }
 
 // ---------------------------------------------------------------------------

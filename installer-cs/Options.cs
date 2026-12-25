@@ -79,7 +79,7 @@ sealed class Options
         注入说明:
           注入会把 winpp 头文件与 WinAPIplus.h 复制到 RedPanda-C++ 的
           MinGW include 目录，并写入 RedPanda 的 autolink.json 自动链接
-          系统库（user32/gdi32/shell32/advapi32/ole32/oleaut32/uuid）。
+          系统库（user32/gdi32/shell32/advapi32/ole32/oleaut32/uuid/ws2_32）。
           之后在 IDE 里新建单个 .cpp，直接 #include <winpp/winpp.hpp>
           或 #include <WinAPIplus.h> 即可编译，无需建项目。
           注意：写入 Program Files 需要管理员权限。

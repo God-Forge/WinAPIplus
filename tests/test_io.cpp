@@ -293,3 +293,78 @@ WINPP_TEST_CASE("IO：文件与错误句柄类型拒绝") {
     winpp::close(f.value());
     WINPP_CHECK(static_cast<bool>(winpp::fs::remove(path)));
 }
+
+WINPP_TEST_CASE("IO：flush 显式等待当前队列任务完成") {
+    const char* path = "test_io_flush.txt";
+
+    {
+        auto f = winpp::fs::open(path, winpp::fs::access::read_write);
+        WINPP_CHECK(static_cast<bool>(f));
+        if (!f) return;
+
+        winpp::io::AsyncFileOutStream out(f.value());
+        WINPP_CHECK(out.IsValid());
+        auto t1 = out.WriteAsync(winpp::StringView("AAA"));
+        auto t2 = out.WriteAsync(winpp::StringView("BBB"));
+        auto t3 = out.WriteAsync(winpp::StringView("CCC"));
+
+        auto fres = out.flush();
+        WINPP_CHECK(static_cast<bool>(fres));
+        // flush 返回时，调用前已提交的三个任务都必须完成
+        WINPP_CHECK(t1.IsReady());
+        WINPP_CHECK(t2.IsReady());
+        WINPP_CHECK(t3.IsReady());
+
+        auto r1 = t1.Wait();
+        auto r2 = t2.Wait();
+        auto r3 = t3.Wait();
+        WINPP_CHECK(static_cast<bool>(r1));
+        WINPP_CHECK(static_cast<bool>(r2));
+        WINPP_CHECK(static_cast<bool>(r3));
+        if (r1) WINPP_CHECK_EQ(r1.value(), 3u);
+        if (r2) WINPP_CHECK_EQ(r2.value(), 3u);
+        if (r3) WINPP_CHECK_EQ(r3.value(), 3u);
+
+        // 队列已空时再次 flush 也应立即成功
+        WINPP_CHECK(static_cast<bool>(out.flush()));
+    }
+
+    {
+        auto f = winpp::fs::open(path, winpp::fs::access::read);
+        WINPP_CHECK(static_cast<bool>(f));
+        if (!f) return;
+
+        winpp::io::AsyncFileInStream in(f.value());
+        WINPP_CHECK(in.IsValid());
+        auto t1 = in.ReadAsync(static_cast<std::size_t>(3));
+        auto t2 = in.ReadAsync(static_cast<std::size_t>(3));
+
+        auto fres = in.flush();
+        WINPP_CHECK(static_cast<bool>(fres));
+        WINPP_CHECK(t1.IsReady());
+        WINPP_CHECK(t2.IsReady());
+
+        auto r1 = t1.Wait();
+        auto r2 = t2.Wait();
+        WINPP_CHECK(static_cast<bool>(r1));
+        WINPP_CHECK(static_cast<bool>(r2));
+        if (r1) WINPP_CHECK_EQ(bytesToString(r1.value()), std::string("AAA"));
+        if (r2) WINPP_CHECK_EQ(bytesToString(r2.value()), std::string("BBB"));
+        WINPP_CHECK(static_cast<bool>(in.flush()));
+    }
+
+    {
+        winpp::handle empty;
+        winpp::io::SyncFileInStream bad(empty);
+        auto fr = bad.flush();
+        WINPP_CHECK(!fr);
+        if (!fr) WINPP_CHECK_EQ(fr.error().code, 6u);
+
+        winpp::io::AsyncFileInStream badAsync(empty);
+        auto fa = badAsync.flush();
+        WINPP_CHECK(!fa);
+        if (!fa) WINPP_CHECK_EQ(fa.error().code, 6u);
+    }
+
+    WINPP_CHECK(static_cast<bool>(winpp::fs::remove(path)));
+}
