@@ -529,7 +529,17 @@ winpp::com::uninitialize();
 - `gdi::ObjectSelector(dcHandle, objHandle)` 析构时自动恢复原对象；`GetOld()` 返回旧 `HGDIOBJ`。
 - COM 仍是独立的带类型智能指针 `com::ComPtr<T>`，不进入句柄表。
 
-## 9. 兼容层（`winpp::compat`）
+## 9. IO 流（`winpp::io`）
+
+- 控制台标准句柄：`GetConsoleIn()` / `GetConsoleOut()` / `GetConsoleErr()` 返回 `result<handle>`（`HandleKind::console`，包装 `InternalConsoleHandle`，不关闭标准句柄）。
+- 层次：`Stream` → `InStream` / `OutStream` → `FileInStream` / `ConsoleInStream` / `FileOutStream` / `ConsoleOutStream` → `SyncFileInStream` / `AsyncFileInStream` / `SyncConsoleInStream` / `AsyncConsoleInStream` / `SyncFileOutStream` / `AsyncFileOutStream` / `SyncConsoleOutStream` / `AsyncConsoleOutStream`。
+- 构造：File 版传 `HandleKind::file` 句柄；Console 版传 `GetConsole*` 句柄（ConsoleIn 只接受 input，ConsoleOut 接受 output/error）。`Stream::IsValid()`/`GetHandle()` 为公共基类接口；流内部拷贝句柄保活，不单独关闭文件。
+- API 冻结：`InStream` 定义 `Read(void*, size)`、`Read(maxBytes)`、`ReadAll()`、`ReadAsync(maxBytes)`、`ReadAllAsync()`；`OutStream` 定义 `Write`、`Write(StringView)`、`WriteAll`、`Flush`、`WriteAsync`、`WriteAllAsync`、`FlushAsync`。所有 In/Out 派生类共享相应公共 API，只覆盖受保护虚钩子。
+- Sync 直接阻塞调用 Win32；Async 通过全局线程池（4–16 线程，惰性创建）上的每流串行队列按提交顺序执行；`IoTask<T>` 提供 `IsValid/IsReady/WaitFor/Wait/Get`（可拷贝、共享状态、单消费）。任务持有句柄副本，流先销毁不中断操作。
+- 错误：无效/错 kind/错方向返回错误码 6；`Read` 返回 0/空 vector 表示 EOF；`Write` 可能返回部分字节数；`WriteAll` 遇 0 字节写入返回 29；`IoTask` 无效/重复 Wait 使用 `WinPPErrorCode::invalidTask` / `taskConsumed`。
+- 限制：无取消/超时终止；控制台异步读会占用线程池线程；同一句柄同时挂 In+Out 流之间不串行；`ReadAll` 读控制台直到 EOF。
+
+## 10. 兼容层（`winpp::compat`）
 
 用户代码通常不需要直接碰这一层，但以下别名是公开的：
 
@@ -545,7 +555,7 @@ winpp::com::uninitialize();
 
 ---
 
-## 10. 错误码参考
+## 11. 错误码参考
 
 | 错误码 | 含义 | 判定函数 |
 | --- | --- | --- |
@@ -558,7 +568,7 @@ winpp::com::uninitialize();
 
 ---
 
-## 11. 已知限制
+## 12. 已知限制
 
 | 限制 | 说明 | 后续计划 |
 | --- | --- | --- |
@@ -576,7 +586,7 @@ winpp::com::uninitialize();
 
 ---
 
-## 12. 构建集成
+## 13. 构建集成
 
 当前推荐用 `add_subdirectory` 引入：
 
@@ -597,7 +607,7 @@ cmake -S . -B build -DWINPP_LIBRARY_TYPE=static    # header-only | static | shar
 
 ---
 
-## 13. 版本记录
+## 14. 版本记录
 
 | 版本 | 日期 | 变更 |
 | --- | --- | --- |

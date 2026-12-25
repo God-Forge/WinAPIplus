@@ -22,7 +22,9 @@ enum class WinPPErrorCode : int {
     noText = 1,               // 目标中没有可用文本（如剪贴板无文本）
     typeMismatch = 2,         // 值类型不符合预期（如注册表值类型不匹配）
     lastErrorUnavailable = 3, // API 失败但 GetLastError() 为 0
-    shellFailure = 4          // Shell / HRESULT 类失败（无对应 Win32 错误码）
+    shellFailure = 4,         // Shell / HRESULT 类失败（无对应 Win32 错误码）
+    invalidTask = 5,          // 默认构造/无效 IoTask 上调用 Wait
+    taskConsumed = 6          // IoTask 的结果已被 Wait 取走
 };
 
 // 自有错误类别（UTF-8 消息）。

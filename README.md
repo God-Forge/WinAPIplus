@@ -16,7 +16,7 @@
 | CMake 4.5 构建：MinGW 三形态（含 ctest） | 3 / 3 通过 |
 | CMake 4.5 构建：MSVC 三形态（含 ctest） | 3 / 3 通过 |
 | 编译警告 | 0 |
-| 单元测试 | **83 个用例 / 358 个断言全绿** |
+| 单元测试 | **89 个用例 / 455 个断言全绿** |
 
 已实现的能力：
 
@@ -29,6 +29,7 @@
 | 界面 | `ui::window` / `MessageLoop` / DPI 感知、`button` / `edit` / `ListBox`、`ShowMessageBox`、`TrayIcon` |
 | 系统 | `sys::key`（注册表）、`sys::GetEnv` / `SetEnv` / `ExpandEnv`、`sys::NowLocal` / `NowUnixMillis`、`ui::GetClipboardText`、`com::ComPtr` |
 | 服务 | `sys::OpenServiceManager`、`ServiceOpen` / `ServiceCreate` / `ServiceDelete`、`ServiceStart` / `ServiceStop` / `ServiceControl`、`ServiceQueryStatus` / `ServiceQueryConfig` / `ServiceChangeConfig`（`HandleKind::service` / `service_manager`） |
+| IO | `winpp::io` 同/异步文件/控制台流：`Stream` / `InStream` / `OutStream`，File/Console × Sync/Async 八个具体类，`GetConsoleIn/Out/Err`、`IoTask`、线程池 + 每流串行队列 |
 | 绘制 | `gdi::DeviceContext`、`pen` / `brush` / `font`、`ObjectSelector`、`BackBuffer` 双缓冲 |
 
 ---
@@ -67,6 +68,44 @@ std::string std_s = s.to_string();    // 需要 std::string 时显式转换
 
 ---
 
+## 同/异步 IO 流（`winpp::io`）
+
+```cpp
+// stdin/stdout 句柄（不关闭进程标准句柄）
+auto inH = winpp::io::GetConsoleIn();    // result<handle>，kind=console
+auto outH = winpp::io::GetConsoleOut();
+
+// 文件：构造时传入 HandleKind::file 的句柄
+winpp::io::SyncFileOutStream out(fileHandle);
+out.WriteAll("hello");
+
+winpp::io::AsyncFileInStream in(fileHandle);
+auto task = in.ReadAsync(64);            // IoTask<vector<unsigned char>>
+if (task.WaitFor(1000)) {
+    auto r = task.Wait();                // result<vector<unsigned char>>
+}
+
+winpp::io::SyncConsoleOutStream conOut(outH.value());
+conOut.WriteAll("hello console\n");
+```
+
+```text
+Stream
+├── InStream  ── FileInStream (SyncFileInStream / AsyncFileInStream)
+│              └ ConsoleInStream (SyncConsoleInStream / AsyncConsoleInStream)
+└── OutStream ── FileOutStream (SyncFileOutStream / AsyncFileOutStream)
+               └ ConsoleOutStream (SyncConsoleOutStream / AsyncConsoleOutStream)
+```
+
+- **API 冻结**：`InStream` 统一提供 `Read(void*, size)` / `Read(maxBytes)` / `ReadAll()` / `ReadAsync(maxBytes)` / `ReadAllAsync()`；`OutStream` 统一提供 `Write` / `WriteAll` / `Flush` / `WriteAsync` / `WriteAllAsync` / `FlushAsync`。所有派生类不增加或改变公共 API，只实现受保护虚钩子。
+- **控制台**：`GetConsoleIn/Out/Err()` 返回 `HandleKind::console` 的句柄（`InternalConsoleHandle` 记录 stdin/stdout/stderr 方向，不关闭标准句柄）；Console 流构造校验方向：In 只接受 input，Out 接受 output/error。
+- **同步**：直接 `ReadFile` / `WriteFile`；异步方法在当前线程执行并返回已完成 `IoTask`。
+- **异步**：每流一个 `SerialQueue` + 全局 `ThreadPool`（4–16 线程，惰性创建、进程级单例），同一流的操作严格按提交顺序执行；任务持有句柄副本保活，流对象销毁不打断已提交操作；阻塞方法与 `*Async` 混用也保持顺序。
+- **IoTask<T>**：`IsValid` / `IsReady` / `WaitFor(ms)` / `Wait()` / `Get()`；可拷贝共享状态、单消费（重复 `Wait` 返回 `WinPPErrorCode::taskConsumed`）；`IoTask<void>` 用于 `FlushAsync` / `WriteAllAsync`。
+- **限制**：无取消/超时终止；控制台阻塞读会占用线程池线程直到输入/EOF；同一文件句柄同时挂 In 与 Out 两个流之间不串行；`Write` 可部分写，批量需用 `WriteAll`；`ReadAll` 读控制台直到 EOF（Ctrl+Z）。
+
+---
+
 ## 统一 Handle 机制
 
 所有长生命周期资源统一用 `winpp::handle`（别名 `winpp::Handle`）标识，不再由调用方持有具体对象：
@@ -79,11 +118,11 @@ struct handle {
 ```
 
 - **不暴露业务方法**：句柄本身没有读取、绘制、控制等方法；操作由各命名空间自由函数完成，例如 `winpp::fs::ReadText(h)`、`winpp::ui::SetTitle(h, ...)`、`winpp::gdi::TextOut(h, ...)`。
-- **内部句柄表**：真实资源对象存放在类型擦除的 `InternalXXHandle` 中（`InternalFileHandle` / `InternalProcessHandle` / `InternalRegistryHandle` / `InternalWindowHandle` / `InternalButtonHandle` / `InternalEditHandle` / `InternalListBoxHandle` / `InternalTrayIconHandle` / `InternalDcHandle` / `InternalPenHandle` / `InternalBrushHandle` / `InternalFontHandle` / `InternalBackBufferHandle` / `InternalServiceHandle` / `InternalServiceManagerHandle`），由 `HandleID` 定位表项。
+- **内部句柄表**：真实资源对象存放在类型擦除的 `InternalXXHandle` 中（`InternalFileHandle` / `InternalProcessHandle` / `InternalRegistryHandle` / `InternalWindowHandle` / `InternalButtonHandle` / `InternalEditHandle` / `InternalListBoxHandle` / `InternalTrayIconHandle` / `InternalDcHandle` / `InternalPenHandle` / `InternalBrushHandle` / `InternalFontHandle` / `InternalBackBufferHandle` / `InternalServiceHandle` / `InternalServiceManagerHandle` / `InternalConsoleHandle`），由 `HandleID` 定位表项。
 - **类型核对**：`Handle.kind` 指明类别，查表时同时核对句柄的 `kind` 与表项的真实 `kind`，错类型/过期句柄返回 `ERROR_INVALID_HANDLE` 类错误（错误码 6）。
 - **RAII 与拷贝**：`handle` 的拷贝共享同一资源（引用计数 +1），最后一个副本析构时自动释放资源并把槽位放回复用池；可用 `winpp::close(h)` 提前放弃当前引用，用 `winpp::IsValid(h)` 检查有效性。
 - **复用池与唯一 ID**：内部表按 `HandleKind` 维护空闲槽位池；`HandleID` 高 32 位为 generation、低 32 位为槽位下标+1。槽位复用会递增 generation，保证所有存活 handle 的 ID 唯一，旧 handle 不会误指向新资源。
-- **当前支持类别**：`HandleKind` 枚举包含 file、process、thread、registry、window、button、edit、list_box、tray_icon、device_context、pen、brush、font、back_buffer、service、service_manager，并预留 event、mutex、semaphore、module。
+- **当前支持类别**：`HandleKind` 枚举包含 file、process、thread、registry、window、button、edit、list_box、tray_icon、device_context、pen、brush、font、back_buffer、service、service_manager、console，并预留 event、mutex、semaphore、module。
 - **工厂统一返回 `result<handle>`**：`fs::open`、`sys::process::spawn`、`sys::key::open/create`、`ui::window::create`、`ui::button::create`、`ui::edit::create`、`ui::ListBox::create`、`ui::TrayIcon::create`、`gdi::DeviceContext::FromWindow/CreateCompatible/borrow`、`gdi::BackBuffer::create`、`gdi::MakePen/MakeSolidBrush/MakeFont` 等。
 - **原生句柄逃生通道**：`fs::GetNative(h)`、`sys::GetNative(h)`（进程）、`sys::GetKeyNative(h)`、`ui::GetNative(h)`、`gdi::GetDc(h)`、`gdi::GetObject(h)`。
 - COM 的 `com::ComPtr<T>` 是带类型的引用计数智能指针，不属于资源句柄表；接口保持不变。
@@ -352,6 +391,7 @@ gh auth setup-git        # 让 git 复用 gh 凭据
 - `winpp::String` 的堆分配（构造/扩容/append 等）在内存不足时可能抛出 `std::bad_alloc`（与 `std::string` 相同）；业务错误仍通过 `result<T>` 返回。其余接口不做业务异常抛出。
 - 进程 `run` 的超时为粗粒度等待结束；没有超时后的部分输出保证（超时返回错误，已收集的输出包含在内部 `ProcessResult` 但不会返回给调用方）。
 - Windows 服务目前只封装管理侧 API（SCM/Service 生命周期与配置查询），服务程序入口 `StartServiceCtrlDispatcher` / `RegisterServiceCtrlHandler` / `SetServiceStatus` 尚未封装。
+- IO 流异步任务不支持取消/超时终止；控制台阻塞读会占用线程池线程直到输入/EOF；`ReadAll`/`ReadAllAsync` 读控制台需要 EOF（Ctrl+Z）；同一文件句柄同时挂一个 In 流和一个 Out 流时两者之间不保证串行顺序。
 - 旧具体类（`fs::file`、`sys::key`、`sys::process`、`ui::window`、`ui::control` 等）仍作为内部实现保留并公开在头文件中，与统一 Handle 自由函数为双轨；新代码应优先使用 Handle API。
 
 ---
@@ -378,7 +418,7 @@ include/winpp/
 ├── sys/                 process
 └── detail/              *.inl 唯一实现源
 src/                     库模式编译单元（含 handle_table.cpp）
-tests/                   单元测试（83 用例 / 358 断言）
+tests/                   单元测试（89 用例 / 455 断言）
 scripts/                 本机构建验证脚本、单文件头生成、打包与自动链接配置
 docs/                    API 参考（API.md：逐函数参数 / 返回值 / 作用 / 位置）
 third_party/             测试框架

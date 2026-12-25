@@ -31,6 +31,10 @@ public:
                 return "Win32 API 失败但未提供错误码";
             case WinPPErrorCode::shellFailure:
                 return "Shell 操作失败";
+            case WinPPErrorCode::invalidTask:
+                return "无效的异步任务";
+            case WinPPErrorCode::taskConsumed:
+                return "异步任务结果已被取走";
             default:
                 return "WinAPI++ 错误";
         }

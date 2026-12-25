@@ -40,7 +40,8 @@ enum class HandleKind : unsigned int {
     semaphore,
     module,
     service,
-    service_manager
+    service_manager,
+    console
 };
 
 namespace detail {

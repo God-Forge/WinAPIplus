@@ -17,6 +17,8 @@
 #include <winpp/fs/file.hpp>
 #include <winpp/fs/path.hpp>
 
+#include <winpp/io/stream.hpp>
+
 #include <winpp/sys/process.hpp>
 #include <winpp/sys/registry.hpp>
 #include <winpp/sys/env.hpp>

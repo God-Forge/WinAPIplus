@@ -405,12 +405,12 @@ std::string std_s = s.to_string();   // 需要 std::string 时显式转换
 
 ### 2.10 统一 Handle 机制（`core/handle.hpp`）
 
-- `enum class HandleKind : unsigned int`：`invalid`、`file`、`process`、`thread`、`registry`、`window`、`button`、`edit`、`list_box`、`tray_icon`、`device_context`、`pen`、`brush`、`font`、`back_buffer`、`service`、`service_manager`，并预留 `event`、`mutex`、`semaphore`、`module`。
+- `enum class HandleKind : unsigned int`：`invalid`、`file`、`process`、`thread`、`registry`、`window`、`button`、`edit`、`list_box`、`tray_icon`、`device_context`、`pen`、`brush`、`font`、`back_buffer`、`service`、`service_manager`、`console`，并预留 `event`、`mutex`、`semaphore`、`module`。
 - `struct handle`（别名 `using Handle = handle`）：公开字段 `unsigned long long HandleID`（0 表示无效）与 `HandleKind kind`（浅层类型信息）；**不提供业务成员函数**。拷贝/移动/析构用于引用计数型 RAII：拷贝共享同一 HandleID，最后一个副本析构时释放资源并把槽位回收到复用池。
 - `WINPP_NODISCARD bool IsValid(const handle& h) noexcept`：句柄有效、表项存活且 `kind` 与表项一致。
 - `void close(handle& h) noexcept`：释放当前引用并把 h 置为无效；其他副本仍然有效。
 - 内部句柄表：所有 `InternalXXHandle` 放在同一张表中；`HandleID` 高 32 位为 generation、低 32 位为槽位下标+1。槽位按 `HandleKind` 进入各自的复用池，复用会递增 generation，因此所有存活 Handle 的 ID 唯一，过期 Handle 不会误指向新资源。
-- 类型核对：查表时同时核对 `Handle.kind` 与表项真实 `kind`，再转换为对应的 `InternalFileHandle` / `InternalProcessHandle` / `InternalRegistryHandle` / `InternalWindowHandle` / `InternalButtonHandle` / `InternalEditHandle` / `InternalListBoxHandle` / `InternalTrayIconHandle` / `InternalDcHandle` / `InternalPenHandle` / `InternalBrushHandle` / `InternalFontHandle` / `InternalBackBufferHandle` / `InternalServiceHandle` / `InternalServiceManagerHandle`。无效或错类型返回错误码 `6`（`ERROR_INVALID_HANDLE` 语义）。
+- 类型核对：查表时同时核对 `Handle.kind` 与表项真实 `kind`，再转换为对应的 `InternalFileHandle` / `InternalProcessHandle` / `InternalRegistryHandle` / `InternalWindowHandle` / `InternalButtonHandle` / `InternalEditHandle` / `InternalListBoxHandle` / `InternalTrayIconHandle` / `InternalDcHandle` / `InternalPenHandle` / `InternalBrushHandle` / `InternalFontHandle` / `InternalBackBufferHandle` / `InternalServiceHandle` / `InternalServiceManagerHandle` / `InternalConsoleHandle`。无效或错类型返回错误码 `6`（`ERROR_INVALID_HANDLE` 语义）。
 
 ## 3. 文件系统（`winpp::fs`）
 
@@ -767,7 +767,92 @@ HGDIOBJ GetOld() const noexcept;
 
 ---
 
-## 9. 错误码与错误上下文速查
+## 9. IO 流（`winpp::io`）
+
+同/异步文件与控制台 IO 流，头文件 `include/winpp/io/stream.hpp`（任务类型在 `include/winpp/io/task.hpp`），全部 inline，三形态一致。
+
+### 9.1 句柄
+
+- `GetConsoleIn()` / `GetConsoleOut()` / `GetConsoleErr()` → `result<handle>`（`HandleKind::console`）。内部 `InternalConsoleHandle` 记录 `HANDLE` 与方向（input/output/error），仅包装 `GetStdHandle` 返回的标准句柄，**不关闭**进程标准句柄。
+- 文件流构造参数是 `HandleKind::file` 的 `handle`；流内部拷贝该句柄（引用计数保活），不额外 `CloseHandle`，流和所有副本销毁后由句柄表释放。
+
+### 9.2 类层次
+
+```text
+Stream
+├── InStream  ← 冻结输入 API
+│   ├── FileInStream  ← SyncFileInStream / AsyncFileInStream
+│   └── ConsoleInStream ← SyncConsoleInStream / AsyncConsoleInStream
+└── OutStream ← 冻结输出 API
+    ├── FileOutStream  ← SyncFileOutStream / AsyncFileOutStream
+    └── ConsoleOutStream ← SyncConsoleOutStream / AsyncConsoleOutStream
+```
+
+- 构造：`SyncFileInStream(const handle& file)`、`AsyncFileInStream(const handle& file)` 等 File 版传 `HandleKind::file` 句柄；Console 版传 `GetConsoleIn/Out/Err()` 的句柄。`ConsoleInStream` 只接受 input 方向，`ConsoleOutStream` 接受 output/error 方向；句柄类别或方向不符时 `IsValid()` 为 false，操作返回错误码 6。
+- `Stream`：虚析构、不可拷贝；`bool IsValid() const noexcept`、`const handle& GetHandle() const noexcept`。
+- 公共 API 全部定义在 `InStream` / `OutStream` 且非虚；派生类只实现受保护虚钩子，因此 In 类树所有类 API 相同，Out 类树所有类 API 相同。
+
+### 9.3 `InStream` 冻结 API
+
+| 方法 | 返回 | 说明 |
+| --- | --- | --- |
+| `Read(void* buffer, std::size_t size)` | `result<std::size_t>` | 同步读最多 size 字节；0 字节表示 EOF；阻塞 |
+| `Read(std::size_t maxBytes)` | `result<std::vector<unsigned char>>` | 同步读最多 maxBytes 字节；EOF 返回空 vector |
+| `ReadAll()` | `result<std::vector<unsigned char>>` | 同步读到 EOF |
+| `ReadAsync(std::size_t maxBytes)` | `IoTask<std::vector<unsigned char>>` | 异步读最多 maxBytes 字节 |
+| `ReadAllAsync()` | `IoTask<std::vector<unsigned char>>` | 异步读到 EOF |
+
+块大小上限为 `DWORD` 最大值（约 4GB）时自动分块；`ERROR_BROKEN_PIPE` / `ERROR_HANDLE_EOF` 视为 EOF（返回 0/空）。
+
+### 9.4 `OutStream` 冻结 API
+
+| 方法 | 返回 | 说明 |
+| --- | --- | --- |
+| `Write(const void* data, std::size_t size)` | `result<std::size_t>` | 同步写一次，返回实际写入字节数（可能部分写） |
+| `Write(StringView text)` | `result<std::size_t>` | 写 UTF-8 文本字节 |
+| `WriteAll(const void* data, std::size_t size)` | `result<void>` | 循环写完整个缓冲区 |
+| `WriteAll(StringView text)` | `result<void>` | 同上 |
+| `Flush()` | `result<void>` | 文件：`FlushFileBuffers`；控制台：无操作成功 |
+| `WriteAsync(std::vector<unsigned char> data)` | `IoTask<std::size_t>` | 异步写，vector 所有权移入任务 |
+| `WriteAsync(StringView text)` | `IoTask<std::size_t>` | 复制文本字节到任务后异步写 |
+| `WriteAllAsync(std::vector<unsigned char> data)` | `IoTask<void>` | 异步循环写完 |
+| `WriteAllAsync(StringView text)` | `IoTask<void>` | 复制文本字节后异步循环写完 |
+| `FlushAsync()` | `IoTask<void>` | 异步刷新（排在之前所有写操作之后） |
+
+### 9.5 Sync / Async 语义
+
+- **Sync**：直接调用 `ReadFile` / `WriteFile`（File 与 Console 同一套 Win32 路径）；`*Async` 方法在当前线程立即执行并返回已完成任务。
+- **Async**：每个流持有一个 `SerialQueue`，操作进入全局 `ThreadPool`（线程数 `clamp(hardware_concurrency, 4, 16)`，惰性创建、进程级单例）并**按提交顺序串行执行**。任务/队列持有句柄副本，流对象先销毁也不会中断已提交操作（`handle` 保活文件）。Async 流上的阻塞方法（`Read`/`Write`/`Flush` 等）同样进入该队列并等待，因此与 `*Async` 混用时保持顺序。控制台输出 `Flush` 在队列中作为屏障执行（无系统调用）。
+- `WriteAsync` 不等待：返回 `IoTask`；`ReadAsync` 返回自有 `vector` 所有权，无调用方缓冲区生命周期问题。
+
+### 9.6 `IoTask<T>`
+
+```cpp
+template <class T> class IoTask {
+public:
+    IoTask() noexcept;                 // 无效任务
+    bool IsValid() const noexcept;
+    bool IsReady() const noexcept;
+    bool WaitFor(unsigned long timeout_ms);   // 超时返回 false；不取消任务
+    WINPP_NODISCARD result<T> Wait();         // 阻塞到完成并取走结果
+    WINPP_NODISCARD result<T> Get();          // 同 Wait
+};
+```
+
+- 可拷贝（共享同一任务状态），**单消费**：首次 `Wait()` 取走结果，后续 `Wait()` 返回 `taskConsumed` 错误（`WinPPErrorCode::taskConsumed`）；无效任务 `Wait()` 返回 `invalidTask`。
+- 任务未完成前 `Wait()` 无限阻塞；`WaitFor` 只轮询/限时等待，不取消底层 ReadFile/WriteFile；没有取消令牌。`IoTask<void>` 用于 `FlushAsync` / `WriteAllAsync`。
+
+### 9.7 错误与限制
+
+- 构造时传入无效句柄/错 kind/错方向：流 `IsValid()==false`，所有操作返回错误码 6；`Write`/`Read` 空缓冲区（size 0）返回成功 0。
+- `WriteAll` 若某次写入 0 字节且未到 EOF/完成，返回 `error(29, ...)`（`ERROR_WRITE_FAULT`）避免死循环。
+- 异步任务工作线程中的极端分配失败返回 `error(8, ...)`（`ERROR_NOT_ENOUGH_MEMORY`）。
+- 不提供 `CancelIo`/取消令牌/超时终止；阻塞在控制台输入的异步任务会占用一个线程池线程直到输入/EOF。同一文件句柄若同时被一个 In 流和一个 Out 流并发使用，两个流各自串行队列之间不保序（建议同一句柄只挂一个方向的流）。
+- `ReadAll`/`ReadAllAsync` 在读控制台 stdin 时直到 EOF（Ctrl+Z）才返回。
+
+---
+
+## 10. 错误码与错误上下文速查
 
 库内部直接产生的 `error`（非 `GetLastError()` 透传）常用以下错误码：
 
@@ -785,7 +870,7 @@ HGDIOBJ GetOld() const noexcept;
 
 ---
 
-## 10. 使用注意
+## 11. 使用注意
 
 > **统一 Handle**：创建函数返回 `result<handle>`；所有操作自由函数都核对 `Handle.kind` 与内部表项，再取 `InternalXXHandle`。拷贝 `handle` 共享同一资源（引用计数），最后一个副本析构时释放；`winpp::close(h)` 提前放弃当前引用，`winpp::IsValid(h)` 检查有效性。COM `ComPtr<T>` 仍是带类型引用计数智能指针，不进入句柄表。
 
@@ -803,7 +888,7 @@ HGDIOBJ GetOld() const noexcept;
 
 ---
 
-## 11. 函数索引
+## 12. 函数索引
 
 > 按字母序汇总全部公开函数/成员，便于快速定位；参数与返回值见各章节正文。
 

@@ -98,7 +98,8 @@ if(WINPP_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_sys.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_com.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_gdi.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_service.cpp)
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_service.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_io.cpp)
     target_include_directories(winpp_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
     target_link_libraries(winpp_tests PRIVATE winpp)
     add_test(NAME winpp_tests COMMAND winpp_tests)

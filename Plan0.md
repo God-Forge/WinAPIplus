@@ -622,6 +622,15 @@ C++20 及以上还可以写成 `run({.command_line = "git status", .capture_stdo
 - 环境变量：`GetEnv` 用 `SetLastError(ERROR_SUCCESS)` 区分空值与不存在；`GetKnownFolder` 区分 `HRESULT_FROM_WIN32` 与无 Win32 码的 HRESULT。
 - 版本：CMake `project(VERSION 1.0.0)` 与 README/打包脚本统一。
 
+### 6.9 IO 流模块（2026-12-25）
+
+- 命名空间 `winpp::io`；新增 `HandleKind::console` 与 `winpp::detail::InternalConsoleHandle`（记录标准句柄及 input/output/error 方向，不关闭标准句柄）。
+- `GetConsoleIn()` / `GetConsoleOut()` / `GetConsoleErr()` 返回 `result<handle>`。
+- 类层次：`Stream` → `InStream` / `OutStream` → `FileInStream` / `ConsoleInStream` / `FileOutStream` / `ConsoleOutStream` → 各自 `Sync*` / `Async*` 叶子（共 8 个具体类）。`InStream` / `OutStream` 以非虚公共方法冻结 API，叶子仅实现受保护虚钩子。
+- `InStream` API：`Read(void*, size)`、`Read(maxBytes)`、`ReadAll()`、`ReadAsync(maxBytes)`、`ReadAllAsync()`；`OutStream` API：`Write`、`WriteAll`、`Flush`、`WriteAsync`、`WriteAllAsync`、`FlushAsync`。
+- Sync 直接调用 `ReadFile`/`WriteFile`；Async 使用全局线程池（4–16 线程，惰性创建）与每流串行队列，保证同流操作 FIFO；任务/队列持有 `handle` 副本保活资源；`IoTask<T>` 提供 `WaitFor`/`Wait`（单消费）。
+- 测试覆盖同步/异步文件读写、异步保序、`IoTask` 生命周期、控制台句柄与方向/类型校验；总计 89 用例 / 455 断言。
+
 ## 7. 命名与风格约定
 
 **命名风格：大驼峰 + 匈牙利式**（对齐 Win32 / MFC 传统习惯）。
