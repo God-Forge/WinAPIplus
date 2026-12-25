@@ -147,45 +147,45 @@ Plan0 §7 统一为「大驼峰 + 匈牙利式」。下表列出主要改名，�
 
 | 示例文件 | API 章节 | 演示内容 |
 | --- | --- | --- |
-| [01_core_error_result.cpp](examples/01_core_error_result.cpp) | §2.1–2.6 | `error`、`result<T>`、`result<void>`、`Ok` / `fail`、`map` / `AndThen` / `ValueOr`、`WINPP_TRY` / `WINPP_TRY_VOID` |
-| [02_core_handle_string.cpp](examples/02_core_handle_string.cpp) | §2.7–2.9 | `BasicHandle`、traits 与别名、`ToUtf8` / `ToWide` / `WideString` |
-| [03_compat_shims.cpp](examples/03_compat_shims.cpp) | §1 | `StringView` / `WStringView` / `span`、标准检测与特性宏 |
-| [04_fs_file_path.cpp](examples/04_fs_file_path.cpp) | §3 | `fs::open`、`file` 读写与大小、`join`、`GetFullPath`、`exists`、`remove`、`GetKnownFolder` |
-| [05_sys_process.cpp](examples/05_sys_process.cpp) | §4 | `sys::run` 捕获输出、`process::spawn` / `wait` / `kill` |
-| [06_sys_registry.cpp](examples/06_sys_registry.cpp) | §5.1 | `sys::key` 创建/打开、读写字符串与 DWORD、删除值与子键树 |
-| [07_sys_env_time.cpp](examples/07_sys_env_time.cpp) | §5.2–5.3 | 环境变量读写与展开、本地/UTC 时间、Unix 毫秒时间戳、格式化 |
-| [08_ui_window_controls.cpp](examples/08_ui_window_controls.cpp) | §6.1–6.5 | `window`、`button` / `edit` / `ListBox`、消息处理器、`ShowMessageBox`（`--messagebox`） |
-| [09_ui_dpi_tray_clipboard.cpp](examples/09_ui_dpi_tray_clipboard.cpp) | §6.6–6.8 | DPI 感知与查询、`TrayIcon`、剪贴板读写（写操作需 `--set-clipboard`） |
-| [10_gdi_draw.cpp](examples/10_gdi_draw.cpp) | §7 | `DeviceContext`、`BackBuffer` 双缓冲、`MakePen` / `MakeSolidBrush` / `MakeFont`、`ObjectSelector` |
-| [11_com_comptr.cpp](examples/11_com_comptr.cpp) | §8 | `com::initialize` / `uninitialize` / `create`、`ComPtr` 使用与释放顺序 |
-| [12_ui_message_loop.cpp](examples/12_ui_message_loop.cpp) | §6.3 | 全局消息循环 `MessageLoop()` |
-| [13_compat_stringview_utf8.cpp](examples/13_compat_stringview_utf8.cpp) | §1 | `StringView` 切片/查找/比较、`WStringView`、`span`、配置宏 |
-| [14_fs_read_write_error.cpp](examples/14_fs_read_write_error.cpp) | §3 | 文件读写、`ReadAll` / `ReadText` / `GetSize`、缺失文件错误、清理 |
-| [15_sys_process_timeout.cpp](examples/15_sys_process_timeout.cpp) | §4 | stderr 分离、`timeout_ms` 超时 1460、空命令行 87、`spawn` / `wait` |
-| [16_sys_time_format.cpp](examples/16_sys_time_format.cpp) | §5.3 | 本地/UTC 时间、时间戳、`FormatTime`、`SystemTime` 字段 |
-| [17_sys_env_empty.cpp](examples/17_sys_env_empty.cpp) | §5.2 | 环境变量空值、展开、Unset、缺失错误 203 |
-| [18_sys_registry_types.cpp](examples/18_sys_registry_types.cpp) | §5.1 | 注册表类型不匹配、`RemoveValue`、`RemoveTree` 清理 |
-| [19_sys_service_query.cpp](examples/19_sys_service_query.cpp) | §5.4 | SCM 打开、服务状态与配置查询 |
-| [20_sys_service_create_delete.cpp](examples/20_sys_service_create_delete.cpp) | §5.4 | 创建临时服务、查询、删除（需管理员权限） |
-| [21_sys_module_main.cpp](examples/21_sys_module_main.cpp) | §5.5 | 主模块、`ModuleOpen`、`ModulePath`、原生 HMODULE |
-| [22_sys_module_load.cpp](examples/22_sys_module_load.cpp) | §5.5 | `ModuleLoad` / `LoadEx`、`ModuleSymbol` 调用、错误路径 |
-| [23_sys_token_query.cpp](examples/23_sys_token_query.cpp) | §5.7 | 进程令牌 SID、提权状态、权限 LUID/查询 |
-| [24_sys_token_duplicate.cpp](examples/24_sys_token_duplicate.cpp) | §5.7 | 令牌复制、模拟登录、线程令牌、恢复 |
-| [25_mem_virtual_alloc.cpp](examples/25_mem_virtual_alloc.cpp) | §5.6 | VirtualAlloc 分配、保护切换、查询、系统内存状态 |
-| [26_mem_heap_alloc.cpp](examples/26_mem_heap_alloc.cpp) | §5.6 | 进程堆分配、清零、堆块保护限制、零大小错误 |
-| [27_io_sync_file.cpp](examples/27_io_sync_file.cpp) | §9 | 同步文件输出/输入流、Write/Read/Flush |
-| [28_io_async_flush.cpp](examples/28_io_async_flush.cpp) | §9 | 异步文件流、IoTask、`Stream::flush` 队列屏障 |
-| [29_net_resolve.cpp](examples/29_net_resolve.cpp) | §10 | DNS 解析、Endpoint 家族/端口/主机显示、错误路径 |
-| [30_net_tcp_loopback.cpp](examples/30_net_tcp_loopback.cpp) | §10 | TCP 回环建连、收发、Shutdown、RAII 关闭 |
-| [31_gdi_shapes.cpp](examples/31_gdi_shapes.cpp) | §7 | 离屏内存 DC/BackBuffer、画笔/画刷/字体、形状与文本 |
-| [32_com_shell_link_persist.cpp](examples/32_com_shell_link_persist.cpp) | §8 | ShellLink 设置、`IPersistFile` 保存/重载 |
-| [33_core_string.cpp](examples/33_core_string.cpp) | §2.9 | `winpp::String` UTF-8、码点数、校验、查找/截取/转换/移动 |
+| [01_核心错误与结果.cpp](examples/01_核心错误与结果.cpp) | §2.1–2.6 | `error`、`result<T>`、`result<void>`、`Ok` / `fail`、`map` / `AndThen` / `ValueOr`、`WINPP_TRY` / `WINPP_TRY_VOID` |
+| [02_核心句柄与字符串.cpp](examples/02_核心句柄与字符串.cpp) | §2.7–2.9 | `BasicHandle`、traits 与别名、`ToUtf8` / `ToWide` / `WideString` |
+| [03_兼容层视图与跨度.cpp](examples/03_兼容层视图与跨度.cpp) | §1 | `StringView` / `WStringView` / `span`、标准检测与特性宏 |
+| [04_文件与路径.cpp](examples/04_文件与路径.cpp) | §3 | `fs::open`、`file` 读写与大小、`join`、`GetFullPath`、`exists`、`remove`、`GetKnownFolder` |
+| [05_进程执行与等待.cpp](examples/05_进程执行与等待.cpp) | §4 | `sys::run` 捕获输出、`process::spawn` / `wait` / `kill` |
+| [06_注册表读写.cpp](examples/06_注册表读写.cpp) | §5.1 | `sys::key` 创建/打开、读写字符串与 DWORD、删除值与子键树 |
+| [07_环境变量与时间.cpp](examples/07_环境变量与时间.cpp) | §5.2–5.3 | 环境变量读写与展开、本地/UTC 时间、Unix 毫秒时间戳、格式化 |
+| [08_窗口与控件.cpp](examples/08_窗口与控件.cpp) | §6.1–6.5 | `window`、`button` / `edit` / `ListBox`、消息处理器、`ShowMessageBox`（`--messagebox`） |
+| [09_界面缩放托盘与剪贴板.cpp](examples/09_界面缩放托盘与剪贴板.cpp) | §6.6–6.8 | DPI 感知与查询、`TrayIcon`、剪贴板读写（写操作需 `--set-clipboard`） |
+| [10_图形绘制与双缓冲.cpp](examples/10_图形绘制与双缓冲.cpp) | §7 | `DeviceContext`、`BackBuffer` 双缓冲、`MakePen` / `MakeSolidBrush` / `MakeFont`、`ObjectSelector` |
+| [11_组件对象与智能指针.cpp](examples/11_组件对象与智能指针.cpp) | §8 | `com::initialize` / `uninitialize` / `create`、`ComPtr` 使用与释放顺序 |
+| [12_全局消息循环.cpp](examples/12_全局消息循环.cpp) | §6.3 | 全局消息循环 `MessageLoop()` |
+| [13_兼容层字符串视图与跨度.cpp](examples/13_兼容层字符串视图与跨度.cpp) | §1 | `StringView` 切片/查找/比较、`WStringView`、`span`、配置宏 |
+| [14_文件读写与错误处理.cpp](examples/14_文件读写与错误处理.cpp) | §3 | 文件读写、`ReadAll` / `ReadText` / `GetSize`、缺失文件错误、清理 |
+| [15_进程输出分离与超时.cpp](examples/15_进程输出分离与超时.cpp) | §4 | stderr 分离、`timeout_ms` 超时 1460、空命令行 87、`spawn` / `wait` |
+| [16_时间格式与时间戳.cpp](examples/16_时间格式与时间戳.cpp) | §5.3 | 本地/UTC 时间、时间戳、`FormatTime`、`SystemTime` 字段 |
+| [17_环境变量空值与展开.cpp](examples/17_环境变量空值与展开.cpp) | §5.2 | 环境变量空值、展开、Unset、缺失错误 203 |
+| [18_注册表类型与清理.cpp](examples/18_注册表类型与清理.cpp) | §5.1 | 注册表类型不匹配、`RemoveValue`、`RemoveTree` 清理 |
+| [19_服务状态与配置查询.cpp](examples/19_服务状态与配置查询.cpp) | §5.4 | SCM 打开、服务状态与配置查询 |
+| [20_服务创建与删除.cpp](examples/20_服务创建与删除.cpp) | §5.4 | 创建临时服务、查询、删除（需管理员权限） |
+| [21_模块主程序与路径.cpp](examples/21_模块主程序与路径.cpp) | §5.5 | 主模块、`ModuleOpen`、`ModulePath`、原生 HMODULE |
+| [22_动态库加载与符号调用.cpp](examples/22_动态库加载与符号调用.cpp) | §5.5 | `ModuleLoad` / `LoadEx`、`ModuleSymbol` 调用、错误路径 |
+| [23_令牌查询与权限.cpp](examples/23_令牌查询与权限.cpp) | §5.7 | 进程令牌 SID、提权状态、权限 LUID/查询 |
+| [24_令牌复制与身份模拟.cpp](examples/24_令牌复制与身份模拟.cpp) | §5.7 | 令牌复制、模拟登录、线程令牌、恢复 |
+| [25_虚拟内存分配与保护.cpp](examples/25_虚拟内存分配与保护.cpp) | §5.6 | VirtualAlloc 分配、保护切换、查询、系统内存状态 |
+| [26_进程堆内存分配.cpp](examples/26_进程堆内存分配.cpp) | §5.6 | 进程堆分配、清零、堆块保护限制、零大小错误 |
+| [27_同步文件流.cpp](examples/27_同步文件流.cpp) | §9 | 同步文件输出/输入流、Write/Read/Flush |
+| [28_异步文件流与队列刷新.cpp](examples/28_异步文件流与队列刷新.cpp) | §9 | 异步文件流、IoTask、`Stream::flush` 队列屏障 |
+| [29_网络地址解析.cpp](examples/29_网络地址解析.cpp) | §10 | DNS 解析、Endpoint 家族/端口/主机显示、错误路径 |
+| [30_网络回环收发.cpp](examples/30_网络回环收发.cpp) | §10 | TCP 回环建连、收发、Shutdown、RAII 关闭 |
+| [31_离屏图形绘制.cpp](examples/31_离屏图形绘制.cpp) | §7 | 离屏内存 DC/BackBuffer、画笔/画刷/字体、形状与文本 |
+| [32_组件对象持久化.cpp](examples/32_组件对象持久化.cpp) | §8 | ShellLink 设置、`IPersistFile` 保存/重载 |
+| [33_自有字符串类.cpp](examples/33_自有字符串类.cpp) | §2.9 | `winpp::String` UTF-8、码点数、校验、查找/截取/转换/移动 |
 
 ---
 
 ## 1. 兼容层（`compat/`）
 
-> 示例：[03_compat_shims.cpp](examples/03_compat_shims.cpp)
+> 示例：[03_兼容层视图与跨度.cpp](examples/03_兼容层视图与跨度.cpp)
 
 ### 1.1 标准检测宏（`config.hpp`）
 
@@ -258,7 +258,7 @@ C++17 及以上直接 `using std::string_view` 并 `typedef` 出 `StringView` / 
 
 ## 2. 核心类型（`core/`）
 
-> 示例：[01_core_error_result.cpp](examples/01_core_error_result.cpp)（error / result / 宏）、[02_core_handle_string.cpp](examples/02_core_handle_string.cpp)（句柄 / traits / 字符串）
+> 示例：[01_核心错误与结果.cpp](examples/01_核心错误与结果.cpp)（error / result / 宏）、[02_核心句柄与字符串.cpp](examples/02_核心句柄与字符串.cpp)（句柄 / traits / 字符串）
 
 ### 2.1 `winpp::error`
 
@@ -515,7 +515,7 @@ WINPP_NODISCARD static result<handle> spawn(const ProcessOptions& opts);
 
 ## 5. 系统工具（`winpp::sys`）
 
-> 示例：[06_sys_registry.cpp](examples/06_sys_registry.cpp)（注册表）、[07_sys_env_time.cpp](examples/07_sys_env_time.cpp)（环境变量与时间）
+> 示例：[06_注册表读写.cpp](examples/06_注册表读写.cpp)（注册表）、[07_环境变量与时间.cpp](examples/07_环境变量与时间.cpp)（环境变量与时间）
 
 ### 5.1 注册表 `sys::key`
 
@@ -819,7 +819,7 @@ HGDIOBJ GetOld() const noexcept;
 
 ## 8. COM（`winpp::com`）
 
-> 示例：[11_com_comptr.cpp](examples/11_com_comptr.cpp)
+> 示例：[11_组件对象与智能指针.cpp](examples/11_组件对象与智能指针.cpp)
 
 ### 8.1 初始化
 
