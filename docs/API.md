@@ -10,7 +10,7 @@
 
 > **单文件版**：根目录 `WinAPIplus.h` 合并了全部公共头与 `detail/*.inl`，强制 header-only，可直接拷贝到任意目录 `#include "WinAPIplus.h"` 使用（MinGW C++11/17/23、MSVC C++17），API 与 `include/winpp/winpp.hpp` 完全一致。修改库后运行 `python scripts/gen_single_header.py` 重新生成。
 >
-> **示例**：按模块整理的 12 个可编译示例见 [APIExamples.md](APIExamples.md)，源码位于 `docs/examples/`（每个文件是独立控制台程序，编译命令见文件头）；本文 §0.7 是示例索引，各章开头也给出了对应示例链接。
+> **示例**：按模块整理的 33 个可编译示例见 [APIExamples.md](APIExamples.md)，源码位于 `docs/examples/`（每个文件是独立控制台程序，编译命令见文件头；每个模块至少 2 个示例）；本文 §0.7 是示例索引，各章开头也给出了对应示例链接。
 
 ---
 
@@ -159,6 +159,27 @@ Plan0 §7 统一为「大驼峰 + 匈牙利式」。下表列出主要改名，�
 | [10_gdi_draw.cpp](examples/10_gdi_draw.cpp) | §7 | `DeviceContext`、`BackBuffer` 双缓冲、`MakePen` / `MakeSolidBrush` / `MakeFont`、`ObjectSelector` |
 | [11_com_comptr.cpp](examples/11_com_comptr.cpp) | §8 | `com::initialize` / `uninitialize` / `create`、`ComPtr` 使用与释放顺序 |
 | [12_ui_message_loop.cpp](examples/12_ui_message_loop.cpp) | §6.3 | 全局消息循环 `MessageLoop()` |
+| [13_compat_stringview_utf8.cpp](examples/13_compat_stringview_utf8.cpp) | §1 | `StringView` 切片/查找/比较、`WStringView`、`span`、配置宏 |
+| [14_fs_read_write_error.cpp](examples/14_fs_read_write_error.cpp) | §3 | 文件读写、`ReadAll` / `ReadText` / `GetSize`、缺失文件错误、清理 |
+| [15_sys_process_timeout.cpp](examples/15_sys_process_timeout.cpp) | §4 | stderr 分离、`timeout_ms` 超时 1460、空命令行 87、`spawn` / `wait` |
+| [16_sys_time_format.cpp](examples/16_sys_time_format.cpp) | §5.3 | 本地/UTC 时间、时间戳、`FormatTime`、`SystemTime` 字段 |
+| [17_sys_env_empty.cpp](examples/17_sys_env_empty.cpp) | §5.2 | 环境变量空值、展开、Unset、缺失错误 203 |
+| [18_sys_registry_types.cpp](examples/18_sys_registry_types.cpp) | §5.1 | 注册表类型不匹配、`RemoveValue`、`RemoveTree` 清理 |
+| [19_sys_service_query.cpp](examples/19_sys_service_query.cpp) | §5.4 | SCM 打开、服务状态与配置查询 |
+| [20_sys_service_create_delete.cpp](examples/20_sys_service_create_delete.cpp) | §5.4 | 创建临时服务、查询、删除（需管理员权限） |
+| [21_sys_module_main.cpp](examples/21_sys_module_main.cpp) | §5.5 | 主模块、`ModuleOpen`、`ModulePath`、原生 HMODULE |
+| [22_sys_module_load.cpp](examples/22_sys_module_load.cpp) | §5.5 | `ModuleLoad` / `LoadEx`、`ModuleSymbol` 调用、错误路径 |
+| [23_sys_token_query.cpp](examples/23_sys_token_query.cpp) | §5.7 | 进程令牌 SID、提权状态、权限 LUID/查询 |
+| [24_sys_token_duplicate.cpp](examples/24_sys_token_duplicate.cpp) | §5.7 | 令牌复制、模拟登录、线程令牌、恢复 |
+| [25_mem_virtual_alloc.cpp](examples/25_mem_virtual_alloc.cpp) | §5.6 | VirtualAlloc 分配、保护切换、查询、系统内存状态 |
+| [26_mem_heap_alloc.cpp](examples/26_mem_heap_alloc.cpp) | §5.6 | 进程堆分配、清零、堆块保护限制、零大小错误 |
+| [27_io_sync_file.cpp](examples/27_io_sync_file.cpp) | §9 | 同步文件输出/输入流、Write/Read/Flush |
+| [28_io_async_flush.cpp](examples/28_io_async_flush.cpp) | §9 | 异步文件流、IoTask、`Stream::flush` 队列屏障 |
+| [29_net_resolve.cpp](examples/29_net_resolve.cpp) | §10 | DNS 解析、Endpoint 家族/端口/主机显示、错误路径 |
+| [30_net_tcp_loopback.cpp](examples/30_net_tcp_loopback.cpp) | §10 | TCP 回环建连、收发、Shutdown、RAII 关闭 |
+| [31_gdi_shapes.cpp](examples/31_gdi_shapes.cpp) | §7 | 离屏内存 DC/BackBuffer、画笔/画刷/字体、形状与文本 |
+| [32_com_shell_link_persist.cpp](examples/32_com_shell_link_persist.cpp) | §8 | ShellLink 设置、`IPersistFile` 保存/重载 |
+| [33_core_string.cpp](examples/33_core_string.cpp) | §2.9 | `winpp::String` UTF-8、码点数、校验、查找/截取/转换/移动 |
 
 ---
 

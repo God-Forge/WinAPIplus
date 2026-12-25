@@ -101,7 +101,7 @@ cl /std:c++17 /utf-8 /EHsc main.cpp user32.lib gdi32.lib shell32.lib advapi32.li
 | 文档 | 内容 |
 | --- | --- |
 | [docs/API.md](docs/API.md) | 逐函数参考（参数 / 返回值 / 作用 / 源码位置） |
-| [docs/APIExamples.md](docs/APIExamples.md) | 12 个可编译示例索引与编译命令 |
+| [docs/APIExamples.md](docs/APIExamples.md) | 33 个可编译示例索引与编译命令 |
 | [docs/examples/](docs/examples/) | 示例源码（已改为包含 `WinAPIplus.h`，可直接编译） |
 | [api_Interface.md](api_Interface.md) | 按主题的 API 综述 |
 | [Plan0.md](Plan0.md) | 设计文档 |

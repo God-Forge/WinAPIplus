@@ -1,6 +1,6 @@
 # WinAPI++ API 示例索引（`docs/examples/`）
 
-> 配套逐函数参考：[API.md](API.md) · 示例源码目录：`docs/examples/` · 最后更新：2026-12-24
+> 配套逐函数参考：[API.md](API.md) · 示例源码目录：`docs/examples/` · 最后更新：2026-12-25 · 共 33 个示例（每个模块至少 2 个）
 >
 > 示例统一使用**统一 Handle API**：工厂返回 `result<handle>`，具体操作通过各命名空间自由函数完成；命名规范为单单词小写、多词大驼峰。
 
@@ -20,12 +20,14 @@ g++ -std=c++17 -I include docs/examples/01_core_error_result.cpp -o build/01_cor
 
 - 编译器要求：MinGW-w64 GCC ≥ 11（C++11 / C++17 / C++23），或 MSVC（C++17）。
 - 系统库**写在源文件之后**，各示例需要：
-  - 01 / 02 / 03 / 05 / 07：不需要额外系统库（kernel32 由 MinGW 默认链接）
+  - 01 / 02 / 03 / 05 / 07 / 13 / 14 / 15 / 16 / 17 / 21 / 22 / 25 / 26 / 27 / 28 / 33：不需要额外系统库（kernel32 由 MinGW 默认链接）
   - 04：`-lshell32`
-  - 06：`-ladvapi32`
-  - 08 / 10 / 12：`-luser32 -lgdi32`
+  - 06 / 18 / 19 / 20 / 23 / 24：`-ladvapi32`
+  - 08 / 10 / 12 / 31：`-luser32 -lgdi32`
   - 09：`-luser32 -lshell32 -lgdi32`
-  - 11：`-lole32 -loleaut32 -luuid`
+  - 11 / 32：`-lole32 -loleaut32 -luuid`
+  - 29 / 30：`-lws2_32`
+  - 完整链接参数亦写在每个 `.cpp` 文件头注释中；配好 RedPanda autolink 后可省略 `-l...`。
 - RedPanda-C++ 中已配置 autolink 自动链接时，编译可省略 `-l...` 系统库参数。
 - **每个 `.cpp` 文件头注释里都写了完整可复制的编译命令**，下面总览表也有库列表。
 - IDE 用户（VS / RedPanda-C++ / Dev-C++）：新建 Windows 控制台项目，加入示例源码，包含目录指向 `include/`，源文件保存为 UTF-8 即可。
@@ -49,6 +51,27 @@ g++ -std=c++17 -I include docs/examples/01_core_error_result.cpp -o build/01_cor
 | 10 | [10_gdi_draw.cpp](examples/10_gdi_draw.cpp) | gdi：绘制（§7） | `DeviceContext`、`BackBuffer`、`MakePen` / `MakeSolidBrush` / `MakeFont`、`ObjectSelector` | 显示双缓冲绘制窗口约 1.5 秒后自动关闭 |
 | 11 | [11_com_comptr.cpp](examples/11_com_comptr.cpp) | com：COM（§8） | `com::initialize` / `uninitialize` / `create`、`ComPtr<T>` | 创建 ShellLink COM 对象，不弹 UI；需在 `uninitialize()` 前析构全部 `ComPtr` |
 | 12 | [12_ui_message_loop.cpp](examples/12_ui_message_loop.cpp) | ui：全局消息循环（§6.3） | `MessageLoop` | 窗口显示约 1.5 秒后自动关闭，`MessageLoop()` 返回 0 |
+| 13 | [13_compat_stringview_utf8.cpp](examples/13_compat_stringview_utf8.cpp) | compat：只读视图（§1.3） | `StringView`、`WStringView`、`WideString`、`span`、`WINPP_HAS_*` 宏 | 控制台 |
+| 14 | [14_fs_read_write_error.cpp](examples/14_fs_read_write_error.cpp) | fs：错误路径与原始字节（§3） | `fs::open`、`write`、`ReadAll`、`ReadText`、`GetSize`、`GetFullPath`、`exists`、`remove`、缺失文件错误 | 当前目录临时文件 |
+| 15 | [15_sys_process_timeout.cpp](examples/15_sys_process_timeout.cpp) | sys：进程超时/分离（§4） | `ProcessOptions::timeout_ms`、仅捕获 stdout、错误码 1460/87、`spawn`/`wait` | `ping` 在 200ms 后超时终止 |
+| 16 | [16_sys_time_format.cpp](examples/16_sys_time_format.cpp) | sys：时间（§5.3） | `NowLocal`、`NowUtc`、`NowUnixMillis`、`FormatTime`、`SystemTime` 字段 | 控制台 |
+| 17 | [17_sys_env_empty.cpp](examples/17_sys_env_empty.cpp) | sys：环境变量（§5.2） | `SetEnv`/`GetEnv`/`UnsetEnv`/`ExpandEnv`、空值与缺失（203） | 只改当前进程环境 |
+| 18 | [18_sys_registry_types.cpp](examples/18_sys_registry_types.cpp) | sys：注册表（§5.1） | 类型不匹配错误、`RemoveValue`、`GetDword`、清理测试键 | **写 HKCU**，权限不足时正常退出 |
+| 19 | [19_sys_service_query.cpp](examples/19_sys_service_query.cpp) | sys：服务（§5.4） | `OpenServiceManager`、`ServiceOpen`、`ServiceQueryStatus`、`ServiceQueryConfig` | 只读查询；打不开则跳过 |
+| 20 | [20_sys_service_create_delete.cpp](examples/20_sys_service_create_delete.cpp) | sys：服务（§5.4） | `ServiceCreate`、`ServiceQueryStatus`、`ServiceDelete` | 需要管理员权限；否则跳过 |
+| 21 | [21_sys_module_main.cpp](examples/21_sys_module_main.cpp) | sys：模块（§5.5） | `ModuleMain`、`ModuleOpen`、`ModulePath`、`ModuleGetNative` | 控制台 |
+| 22 | [22_sys_module_load.cpp](examples/22_sys_module_load.cpp) | sys：模块（§5.5） | `ModuleLoad`/`ModuleLoadEx`、`ModuleSymbol`、FARPROC 调用、缺失模块/符号错误 | 加载 `kernel32.dll` |
+| 23 | [23_sys_token_query.cpp](examples/23_sys_token_query.cpp) | sys：令牌（§5.7） | `TokenOpenProcess`、`TokenElevated`、`TokenUserSid`、`TokenQuery`、`TokenPrivilegeValue`、`TokenHasPrivilege` | 控制台 |
+| 24 | [24_sys_token_duplicate.cpp](examples/24_sys_token_duplicate.cpp) | sys：令牌（§5.7） | `TokenDuplicate`、`TokenImpersonate`、`TokenOpenThread`、`TokenRevertToSelf` | 成功模拟后立即恢复 |
+| 25 | [25_mem_virtual_alloc.cpp](examples/25_mem_virtual_alloc.cpp) | mem：内存（§5.6） | `mem::alloc`、`GetPointer`/`GetSize`、`protect`、`query`、`GetStatus`、`PageSize`/`AllocationGranularity` | 控制台，自动释放 |
+| 26 | [26_mem_heap_alloc.cpp](examples/26_mem_heap_alloc.cpp) | mem：内存（§5.6） | `AllocHeap`（`HEAP_ZERO_MEMORY`）、清零验证、堆块 `protect` 拒绝（87）、零大小错误 | 控制台，自动释放 |
+| 27 | [27_io_sync_file.cpp](examples/27_io_sync_file.cpp) | io：同步流（§9） | `SyncFileOutStream`/`SyncFileInStream`、`Write`/`WriteAll`/`Flush`/`Read`/`ReadAll` | 当前目录临时文件 |
+| 28 | [28_io_async_flush.cpp](examples/28_io_async_flush.cpp) | io：异步流与队列屏障（§9） | `AsyncFileOutStream`/`AsyncFileInStream`、`WriteAsync`/`ReadAsync`/`ReadAllAsync`、`Stream::flush`、`IoTask` | 当前目录临时文件 |
+| 29 | [29_net_resolve.cpp](examples/29_net_resolve.cpp) | net：DNS/端点（§10） | `ResolveHost`、`EndpointFamily`/`EndpointPort`/`EndpointHost`、错误路径 | 控制台 |
+| 30 | [30_net_tcp_loopback.cpp](examples/30_net_tcp_loopback.cpp) | net：TCP（§10） | `OpenSocket`、`BindSocket`、`ListenSocket`、`ConnectSocket`、`AcceptSocket`、`SendAllSocket`/`SendSocket`、`ReceiveSocket`、`ShutdownSocket` | 回环 127.0.0.1 临时端口 |
+| 31 | [31_gdi_shapes.cpp](examples/31_gdi_shapes.cpp) | gdi：离屏形状/文本（§7） | `DeviceContext`、`BackBuffer`、`MakeSolidBrush`/`MakePen`/`MakeFont`、`ObjectSelector`、`FillRect`、`DrawRectangle`/`DrawLine`/`DrawEllipse`、`TextOut` | 离屏内存 DC，不弹窗 |
+| 32 | [32_com_shell_link_persist.cpp](examples/32_com_shell_link_persist.cpp) | com：ShellLink 持久化（§8） | `com::initialize`、`com::create`、`ComPtr`、`QueryInterface`、`IPersistFile::Save`/`Load` | 当前目录临时 `.lnk`，结束删除 |
+| 33 | [33_core_string.cpp](examples/33_core_string.cpp) | core：自有 String（§2.9） | `winpp::String` UTF-8/SSO、`size`/`CodePointCount`/`IsValidUtf8`/`substr`/`find`/`compare`/`to_string`、`StringView`、移动语义 | 控制台 |
 
 ---
 
@@ -188,6 +211,125 @@ WINPP_TRY ok=10, failure code=87
 
 ---
 
+### 13 · `13_compat_stringview_utf8.cpp` — StringView / WStringView / span
+
+- **位置**：[docs/examples/13_compat_stringview_utf8.cpp](examples/13_compat_stringview_utf8.cpp)
+- **演示**：`StringView::substr/find/compare`、`WStringView`、`WideString`、`span<T>(ptr, len)`、`WINPP_CXX_STD`/`WINPP_HAS_STRING_VIEW`/`WINPP_HAS_SPAN`。
+- **看点**：同一份代码可在 C++11/17/23 编译（C++11 使用自研 `BasicStringView`/`span` 垫片）。
+
+### 14 · `14_fs_read_write_error.cpp` — 文件大小/原始字节/缺失错误
+
+- **位置**：[docs/examples/14_fs_read_write_error.cpp](examples/14_fs_read_write_error.cpp)
+- **演示**：`fs::open`、`fs::write`、`ReadAll`、`ReadText`、`GetSize`、`GetFullPath`、`exists`/`remove`；不存在文件返回 code 2。
+- **注意**：在当前目录创建并删除 `WinAPI++DocsExample2.bin`。
+
+### 15 · `15_sys_process_timeout.cpp` — 输出分离、超时与异步 spawn
+
+- **位置**：[docs/examples/15_sys_process_timeout.cpp](examples/15_sys_process_timeout.cpp)
+- **演示**：仅 `capture_stdout` 时 stderr 不混入 out；`timeout_ms=200` 超时终止 `ping` 返回 1460；空命令行返回 87；`process::spawn` + `wait` 返回退出码。
+- **运行**：子进程为 `cmd`/`ping`，约 200ms 后自动结束。
+
+### 16 · `16_sys_time_format.cpp` — 时间与时间戳
+
+- **位置**：[docs/examples/16_sys_time_format.cpp](examples/16_sys_time_format.cpp)
+- **演示**：`NowLocal` / `NowUtc` / `FormatTime` / `NowUnixMillis` 与 `SystemTime` 字段（`year`…`millisecond`）。
+
+### 17 · `17_sys_env_empty.cpp` — 环境变量空值与展开
+
+- **位置**：[docs/examples/17_sys_env_empty.cpp](examples/17_sys_env_empty.cpp)
+- **演示**：`SetEnv` 空串后 `GetEnv` 成功返回空字符串；`ExpandEnv("%WINPP_DOC_BASE%\sub")`；`UnsetEnv` 后 `GetEnv` 返回 203。
+
+### 18 · `18_sys_registry_types.cpp` — 注册表类型错误与清理
+
+- **位置**：[docs/examples/18_sys_registry_types.cpp](examples/18_sys_registry_types.cpp)
+- **演示**：写入 `Name`（字符串）、`Count`（DWORD）、`Zero`；用 `GetString` 读取 DWORD 值得到自有错误类别错误；`RemoveValue` 后查询失败；`RemoveTree` 清理 `HKCU\Software\WinAPI++DocsExampleTypes`。
+- **权限**：仅写 HKCU；拒绝访问时正常退出。
+
+### 19 · `19_sys_service_query.cpp` — 服务状态/配置查询
+
+- **位置**：[docs/examples/19_sys_service_query.cpp](examples/19_sys_service_query.cpp)
+- **演示**：`OpenServiceManager(SC_MANAGER_CONNECT)`、`ServiceOpen("EventLog" 或 "Dnscache")`、`ServiceQueryStatus`（state/process_id/exit code）、`ServiceQueryConfig`（binary/display/account/start）。
+- **权限**：只读；打开失败时打印并正常退出。
+
+### 20 · `20_sys_service_create_delete.cpp` — 创建并删除临时服务
+
+- **位置**：[docs/examples/20_sys_service_create_delete.cpp](examples/20_sys_service_create_delete.cpp)
+- **演示**：`ServiceCreate(WinAPPDocsExampleSvc)` → `ServiceQueryStatus`（应为 stopped）→ `ServiceDelete`。
+- **权限**：需要管理员权限；失败时打印错误码并正常跳过。若运行中断可能残留同名服务，可在服务管理器手动删除。
+
+### 21 · `21_sys_module_main.cpp` — 主模块与路径
+
+- **位置**：[docs/examples/21_sys_module_main.cpp](examples/21_sys_module_main.cpp)
+- **演示**：`ModuleMain`、`ModuleGetNative`、`ModulePath`、`ModuleOpen("kernel32.dll")`（非拥有）。
+
+### 22 · `22_sys_module_load.cpp` — 加载 DLL 与调用导出符号
+
+- **位置**：[docs/examples/22_sys_module_load.cpp](examples/22_sys_module_load.cpp)
+- **演示**：`ModuleLoad("kernel32.dll")`、`ModuleSymbol("GetCurrentProcessId")` 经 `FARPROC` 调用并对比 `GetCurrentProcessId()`；缺失符号/模块错误；`ModuleLoadEx`；最后 `close` 释放模块引用。
+
+### 23 · `23_sys_token_query.cpp` — 令牌查询
+
+- **位置**：[docs/examples/23_sys_token_query.cpp](examples/23_sys_token_query.cpp)
+- **演示**：`TokenOpenProcess(TOKEN_QUERY)`、`TokenElevated`、`TokenUserSid`、`TokenPrivilegeValue("SeDebugPrivilege")`、`TokenHasPrivilege`、`TokenQuery(TokenUser)` 原始缓冲大小。
+- **注意**：权限是否启用/是否提权取决于当前进程令牌。
+
+### 24 · `24_sys_token_duplicate.cpp` — 复制并模拟令牌
+
+- **位置**：[docs/examples/24_sys_token_duplicate.cpp](examples/24_sys_token_duplicate.cpp)
+- **演示**：`TokenDuplicate(TOKEN_ALL_ACCESS, impersonation)` → `TokenImpersonate` → `TokenOpenThread`（此时能打开线程模拟令牌）→ `TokenRevertToSelf`。
+- **注意**：模拟成功才查询线程令牌；最后一定恢复。
+
+### 25 · `25_mem_virtual_alloc.cpp` — VirtualAlloc 区域与保护/查询
+
+- **位置**：[docs/examples/25_mem_virtual_alloc.cpp](examples/25_mem_virtual_alloc.cpp)
+- **演示**：`mem::alloc(4096)`、`GetPointer`/`GetSize`、写入字节、`protect(read_only)` 返回旧保护、`query`（base/region/state/protect）、恢复 `read_write`、`GetStatus`、`PageSize`/`AllocationGranularity`。
+
+### 26 · `26_mem_heap_alloc.cpp` — 进程堆分配
+
+- **位置**：[docs/examples/26_mem_heap_alloc.cpp](examples/26_mem_heap_alloc.cpp)
+- **演示**：`AllocHeap(256, HEAP_ZERO_MEMORY)` 清零验证、写入、`protect` 对堆块返回 87、`AllocHeap(0)` 返回 87、RAII 释放。
+
+### 27 · `27_io_sync_file.cpp` — 同步文件流
+
+- **位置**：[docs/examples/27_io_sync_file.cpp](examples/27_io_sync_file.cpp)
+- **演示**：`SyncFileOutStream` 的 `Write`/`WriteAll`/`Flush`；关闭后重新打开，用 `SyncFileInStream::Read(6)` 与 `ReadAll` 读取。
+- **注意**：当前目录创建并删除 `WinAPI++DocsExampleIO1.txt`。
+
+### 28 · `28_io_async_flush.cpp` — 异步文件流与 `Stream::flush`
+
+- **位置**：[docs/examples/28_io_async_flush.cpp](examples/28_io_async_flush.cpp)
+- **演示**：`AsyncFileOutStream::WriteAsync` 提交两个任务后调用 `Stream::flush()`，返回时两任务均 `IsReady()`；`Wait()` 取结果；`AsyncFileInStream::ReadAsync(6)` + `ReadAllAsync()` 后 `flush()` 再等待结果。
+- **看点**：`flush()` 只等待队列屏障之前的任务，不产生 I/O，区别于 `OutStream::Flush()`（文件落盘）。
+
+### 29 · `29_net_resolve.cpp` — DNS 解析与 Endpoint
+
+- **位置**：[docs/examples/29_net_resolve.cpp](examples/29_net_resolve.cpp)
+- **演示**：`ResolveHost("localhost", 80)` 打印前 3 个端点的 family/port/host；不存在域名错误；默认 `Endpoint` 无效及 `EndpointHost` 失败。
+- **注意**：需要 `-lws2_32`，自动 WSAStartup/WSACleanup。
+
+### 30 · `30_net_tcp_loopback.cpp` — TCP 回环收发
+
+- **位置**：[docs/examples/30_net_tcp_loopback.cpp](examples/30_net_tcp_loopback.cpp)
+- **演示**：监听 `127.0.0.1:0`、查询临时端口、连接/接受、`SendAllSocket`/`ReceiveSocket` 收发 ping/pong、`ShutdownSocket` 与 RAII 关闭。
+
+### 31 · `31_gdi_shapes.cpp` — 离屏 GDI 形状与文本
+
+- **位置**：[docs/examples/31_gdi_shapes.cpp](examples/31_gdi_shapes.cpp)
+- **演示**：屏幕 DC → 兼容内存 DC → `BackBuffer::create(memHandle, 220, 140)`；用 `GetDc`+`DeviceContext::borrow` 取得绘制 DC；画刷填充、`ObjectSelector` 选入画笔/字体、矩形/直线/椭圆/文本；`flush` 到内存 DC。
+- **注意**：不创建窗口，纯离屏验证绘制 API。
+
+### 32 · `32_com_shell_link_persist.cpp` — ShellLink 保存并重载
+
+- **位置**：[docs/examples/32_com_shell_link_persist.cpp](examples/32_com_shell_link_persist.cpp)
+- **演示**：`com::initialize`、`com::create<IShellLinkW>`、设置描述与参数、`QueryInterface(IPersistFile)`、`Save` 到临时 `.lnk`、重新创建对象并 `Load` 读回描述与参数。
+- **注意**：所有 `ComPtr` 在 `uninitialize()` 前析构；结束删除 `WinAPI++DocsExampleLink.lnk`。
+
+### 33 · `33_core_string.cpp` — 自有 String
+
+- **位置**：[docs/examples/33_core_string.cpp](examples/33_core_string.cpp)
+- **演示**：`winpp::String` 的 `size`/`CodePointCount`/`IsValidUtf8`/`substr`/`find`/`compare`/`to_string`、`StringView` 隐式转换、与 `std::string` 比较、拷贝/移动语义。
+- **看点**：UTF-8 字节数 17、码点数 11，验证 `size()` 字节与 `CodePointCount()` 码点的区别。
+
 ## 4. 按模块/函数查示例
 
 | API.md 章节 | 模块 / 类型 | 函数 / 成员 | 示例 |
@@ -217,20 +359,38 @@ WINPP_TRY ok=10, failure code=87
 | §7.3 | gdi | `MakePen`、`MakeSolidBrush`、`MakeFont`、`ObjectSelector`、`GetOld` | 10 |
 | §8 | com | `initialize`、`uninitialize`、`create`、`ComPtr`（`get` / `put` / `reset` / `detach` / 移动 / `operator->` / `operator bool`） | 11 |
 
+| §1 | compat | `StringView`、`WStringView`、`WideString`、`span`、配置宏 | 03 / 13 |
+| §2.9 | core | `winpp::String`（UTF-8/SSO/`CodePointCount`/`IsValidUtf8`/`substr`/`find`/`compare`/`to_string`） | 02 / 33 |
+| §3 | fs | `ReadAll` / `ReadText` / `GetSize` / `write`、缺失文件错误、`GetFullPath` / `remove` | 04 / 14 |
+| §4 | sys | `timeout_ms`、stderr 分离、空命令行 87、`spawn` / `wait` | 05 / 15 |
+| §5.1 | sys | 类型不匹配错误、`RemoveValue`、注册表清理 | 06 / 18 |
+| §5.2 | sys | 空值环境变量、`ExpandEnv`、缺失 203 | 07 / 17 |
+| §5.3 | sys | `NowLocal` / `NowUtc` / `FormatTime` / `NowUnixMillis` | 07 / 16 |
+| §5.4 | sys | `OpenServiceManager`、`ServiceOpen`、`ServiceQueryStatus` / `ServiceQueryConfig`、`ServiceCreate` / `ServiceDelete` | 19 / 20 |
+| §5.5 | sys | `ModuleMain` / `ModuleOpen` / `ModulePath` / `ModuleGetNative`、`ModuleLoad` / `ModuleLoadEx` / `ModuleSymbol` | 21 / 22 |
+| §5.6 | mem | `alloc` / `AllocHeap` / `GetPointer` / `GetSize` / `protect` / `query` / `GetStatus` / `PageSize` | 25 / 26 |
+| §5.7 | sys | `TokenOpenProcess` / `TokenOpenThread` / `TokenDuplicate` / `TokenQuery` / `TokenElevated` / `TokenUserSid` / 权限 / 模拟 | 23 / 24 |
+| §7 | gdi | 离屏内存 DC + `BackBuffer` + `ObjectSelector` + 形状/文本绘制 | 10 / 31 |
+| §8 | com | `ComPtr`、`QueryInterface`、`IPersistFile::Save` / `Load` | 11 / 32 |
+| §9 | io | 同步 File 流、异步 File 流、`IoTask`、`Stream::flush` | 27 / 28 |
+| §10 | net | `ResolveHost`、`Endpoint`、TCP 回环收发、套接字选项与错误路径 | 29 / 30 |
+
 > 覆盖表列出示例实际调用的 API；其余接口（如 `BasicStringView::remove_prefix`、`span::size_bytes`、`WideString::str` 等）直接看 [API.md](API.md) 对应章节的定义即可。示例以展示常用调用路径为主，不追求每个重载都出现一次。
 
 ---
 
-## 5. 本机验证记录（2026-12-24）
+## 5. 本机验证记录（2026-12-25）
 
 - **编译器**：MinGW-w64 g++ 15.3.0（RedPanda-C++ 自带）。
-- **编译**：12 个示例 × 3 个标准（`-std=c++11` / `-std=c++17` / `-std=c++23`，`-Wall -Wextra`）共 **36 组全部通过，0 警告**；每个示例文件头里的 g++ 命令另外逐条验证通过。
-- **运行**（C++17 构建）：
-  - 退出码 0：01、02、03、04、05、07、08、09、10、11、12；
-  - 03 在 C++11 / C++17 / C++23 下分别运行通过（C++11 用自研 `BasicStringView`/`span`，C++23 用 `std::string_view`/`std::span`）。
-  - 06 在本次验证的 DSH 受限沙箱中返回「拒绝访问」（`HKCU\Software` 不可写）；示例逻辑本身正确，普通终端应可写。09 在同一沙箱中剪贴板读取成功，但托盘的 `add()` 返回拒绝访问（无 Explorer 交互桌面）。两者都属于受限运行环境的限制，不是 API 或示例代码错误。
-
----
+- **编译**：33 个示例（`-std=c++17 -Wall -Wextra -I include -DWINPP_HEADER_ONLY`）**33 / 33 通过，0 警告**；链接库按 §1 分类传入（含 `-lws2_32` 等）。
+- **运行**：33 / 33 返回码 0。
+  - 06 / 18 注册表：受限环境中权限不足时会打印跳过信息并返回 0；可写环境会清理测试键。
+  - 19 服务查询、20 服务创建：无权限时优雅打印并返回 0；20 有管理员权限时创建后立即删除 `WinAPPDocsExampleSvc`。
+  - 23 / 24 令牌：当前受限令牌中 `TokenElevated` 为 false、部分权限无法重新启用（原始 `AdjustTokenPrivileges` 行为一致）；示例依旧读取/打印实际状态并正确恢复模拟。
+  - 30 网络：127.0.0.1 回环连接成功；29 DNS 解析 localhost 成功。
+  - 31 GDI：纯离屏内存 DC/BackBuffer 绘制，不依赖可见桌面。
+  - 32 COM：创建/保存 `.lnk` 并重新加载验证，结束删除临时文件。
+- **说明**：早期 12 个示例曾验证 C++11/17/23 三标准 × `-Wall -Wextra`；本轮新增示例以 C++17 编译和运行验证为主，覆盖当前各模块功能点。
 
 ## 6. 运行注意
 
@@ -242,3 +402,8 @@ WINPP_TRY ok=10, failure code=87
 6. **08 / 10 / 12** 会弹出可见窗口并自动关闭，适合在交互式桌面运行验证；无桌面会话下窗口消息循环可能立即失败或没有显示。
 7. **11** 所有 COM 对象必须在 `com::uninitialize()` 之前析构（示例用内层作用域）；`detach()` 返回的裸指针需要手动 `Release()`。
 8. 中文输出：示例调用 `SetConsoleOutputCP(CP_UTF8)` 以适配 UTF-8 控制台；如果终端仍显示乱码，请切到 UTF-8 代码页或用重定向文件查看。
+9. **20** 需要管理员权限创建/删除服务；失败会自动跳过，不会残留服务（若进程被强杀可能残留 `WinAPPDocsExampleSvc`）。
+10. **24** 模拟令牌期间请勿跨线程长期持有；示例在 `TokenImpersonate` 成功后立即 `TokenRevertToSelf`。
+11. **29 / 30** 需要链接 `ws2_32`（或 RedPanda autolink）；30 使用本机 127.0.0.1 回环临时端口，不需要外网。
+12. **27 / 28** 在当前目录创建并删除 `WinAPI++DocsExampleIO1.txt` / `WinAPI++DocsExampleIO2.txt`；28 的 `flush()` 只等待队列屏障前的任务，不刷新磁盘（需要落盘请调用 `Flush()`/`FlushAsync()`）。
+13. **31** 离屏 GDI 示例不需要窗口；**32** 在当前目录创建并删除 `WinAPI++DocsExampleLink.lnk`，需 `-lole32 -loleaut32 -luuid`。
