@@ -405,12 +405,12 @@ std::string std_s = s.to_string();   // 需要 std::string 时显式转换
 
 ### 2.10 统一 Handle 机制（`core/handle.hpp`）
 
-- `enum class HandleKind : unsigned int`：`invalid`、`file`、`process`、`thread`、`registry`、`window`、`button`、`edit`、`list_box`、`tray_icon`、`device_context`、`pen`、`brush`、`font`、`back_buffer`、`service`、`service_manager`、`console`，并预留 `event`、`mutex`、`semaphore`、`module`。
+- `enum class HandleKind : unsigned int`：`invalid`、`file`、`process`、`thread`、`registry`、`window`、`button`、`edit`、`list_box`、`tray_icon`、`device_context`、`pen`、`brush`、`font`、`back_buffer`、`module`、`service`、`service_manager`、`console`、`memory`，并预留 `event`、`mutex`、`semaphore`。
 - `struct handle`（别名 `using Handle = handle`）：公开字段 `unsigned long long HandleID`（0 表示无效）与 `HandleKind kind`（浅层类型信息）；**不提供业务成员函数**。拷贝/移动/析构用于引用计数型 RAII：拷贝共享同一 HandleID，最后一个副本析构时释放资源并把槽位回收到复用池。
 - `WINPP_NODISCARD bool IsValid(const handle& h) noexcept`：句柄有效、表项存活且 `kind` 与表项一致。
 - `void close(handle& h) noexcept`：释放当前引用并把 h 置为无效；其他副本仍然有效。
 - 内部句柄表：所有 `InternalXXHandle` 放在同一张表中；`HandleID` 高 32 位为 generation、低 32 位为槽位下标+1。槽位按 `HandleKind` 进入各自的复用池，复用会递增 generation，因此所有存活 Handle 的 ID 唯一，过期 Handle 不会误指向新资源。
-- 类型核对：查表时同时核对 `Handle.kind` 与表项真实 `kind`，再转换为对应的 `InternalFileHandle` / `InternalProcessHandle` / `InternalRegistryHandle` / `InternalWindowHandle` / `InternalButtonHandle` / `InternalEditHandle` / `InternalListBoxHandle` / `InternalTrayIconHandle` / `InternalDcHandle` / `InternalPenHandle` / `InternalBrushHandle` / `InternalFontHandle` / `InternalBackBufferHandle` / `InternalServiceHandle` / `InternalServiceManagerHandle` / `InternalConsoleHandle`。无效或错类型返回错误码 `6`（`ERROR_INVALID_HANDLE` 语义）。
+- 类型核对：查表时同时核对 `Handle.kind` 与表项真实 `kind`，再转换为对应的 `InternalFileHandle` / `InternalProcessHandle` / `InternalRegistryHandle` / `InternalWindowHandle` / `InternalButtonHandle` / `InternalEditHandle` / `InternalListBoxHandle` / `InternalTrayIconHandle` / `InternalDcHandle` / `InternalPenHandle` / `InternalBrushHandle` / `InternalFontHandle` / `InternalBackBufferHandle` / `InternalServiceHandle` / `InternalServiceManagerHandle` / `InternalConsoleHandle` / `InternalModuleHandle` / `InternalMemoryHandle`。无效或错类型返回错误码 `6`（`ERROR_INVALID_HANDLE` 语义）。
 
 ## 3. 文件系统（`winpp::fs`）
 
@@ -584,6 +584,42 @@ WINPP_NODISCARD static result<handle> key::create(HKEY root, StringView subkey,
 - `ServiceConfig`：`service_type`、`start_type`、`error_control`、`binary_path`、`load_order_group`、`dependencies`、`account`、`display_name`。
 
 所有服务函数都会核对 `Handle.kind` 与表项类型；用错 kind（例如把 `service_manager` 句柄传给 `ServiceQueryStatus`）返回错误码 6。服务操作通常需要管理员权限；创建/启动/删除服务应使用带相应 `SC_MANAGER_*`/`SERVICE_*` 权限的访问值。
+
+---
+
+### 5.5 DLL / 模块加载（`sys/module.hpp`）
+
+模块句柄使用 `HandleKind::module`；`InternalModuleHandle` 保存 `HMODULE` 与所有权标志：加载得到的句柄在最后一个副本释放时调用 `FreeLibrary`；“打开/主模块”句柄不拥有模块，不调用 `FreeLibrary`。
+
+| 函数 | 返回 | 说明 |
+| --- | --- | --- |
+| `ModuleLoad(StringView path)` | `result<handle>` | `LoadLibraryW`；空路径返回 87；失败返回 Win32 错误；拥有句柄 |
+| `ModuleLoadEx(StringView path, unsigned long flags = 0)` | `result<handle>` | `LoadLibraryExW`；拥有句柄 |
+| `ModuleOpen(StringView name)` | `result<handle>` | `GetModuleHandleW`；非拥有句柄（不 FreeLibrary）；空名返回 87 |
+| `ModuleMain()` | `result<handle>` | 当前进程主模块（`GetModuleHandleW(nullptr)`）；非拥有句柄 |
+| `ModuleSymbol(const handle& module, StringView name)` | `result<FARPROC>` | `GetProcAddress`；空名返回 87；未找到返回 Win32/自定义错误 |
+| `ModulePath(const handle& module)` | `result<String>` | `GetModuleFileNameW` → UTF-8 完整路径（缓冲不足自动扩容，上限 32768） |
+| `ModuleGetNative(const handle& module)` | `result<HMODULE>` | 原生模块句柄（逃生通道） |
+
+无效或错 kind 的 handle 操作返回错误码 6；`ModuleLoad` 之后 `winpp::close(h)` 或最后一个副本析构即释放模块引用。
+
+### 5.6 内存管理（`mem/memory.hpp`）
+
+内存分配句柄使用 `HandleKind::memory`；`InternalMemoryHandle` 记录基址、请求大小和后端类型（虚拟内存区域 / 进程堆块），析构/最后副本释放时自动 `VirtualFree(MEM_RELEASE)` 或 `HeapFree(GetProcessHeap(), ...)`。
+
+| 函数 | 返回 | 说明 |
+| --- | --- | --- |
+| `mem::alloc(std::size_t size, Protection protection = Protection::read_write)` | `result<handle>` | `VirtualAlloc(nullptr, size, MEM_COMMIT|MEM_RESERVE, protect)`；size 为 0 返回 87；返回零初始化虚拟内存 |
+| `mem::AllocHeap(std::size_t size, unsigned long flags = 0)` | `result<handle>` | 进程默认堆 `HeapAlloc`；可传 `HEAP_ZERO_MEMORY`；size 为 0 返回 87 |
+| `mem::GetPointer(const handle& h)` | `result<void*>` | 基地址 |
+| `mem::GetSize(const handle& h)` | `result<std::size_t>` | 请求大小 |
+| `mem::protect(const handle& h, Protection p)` / `(..., unsigned long p)` | `result<unsigned long>` | 仅虚拟内存：`VirtualProtect`，返回旧保护值；堆块返回 87 |
+| `mem::query(const handle& h)` | `result<MemoryInfo>` | `VirtualQuery`：`base_address` / `allocation_base` / `allocation_protect` / `region_size` / `state` / `protect` / `type` |
+| `mem::lock(const handle& h)` / `mem::unlock(const handle& h)` | `result<void>` | 仅虚拟内存：`VirtualLock` / `VirtualUnlock`；堆块返回 87 |
+| `mem::GetStatus()` | `result<MemoryStatus>` | `GlobalMemoryStatusEx`：`memory_load`、`total_physical`、`available_physical`、`total_page_file`、`available_page_file`、`total_virtual`、`available_virtual`、`available_extended_virtual` |
+| `mem::PageSize()` / `mem::AllocationGranularity()` | `unsigned long` | `GetSystemInfo` 的页大小 / 分配粒度 |
+
+`Protection`：`no_access`、`read_only`、`read_write`、`write_copy`、`execute`、`execute_read`、`execute_read_write`、`execute_write_copy`。分配得到的内存通过 `GetPointer` 读写，释放由 `winpp::close(h)` / 析构自动完成；无效或错 kind handle 操作返回错误码 6。
 
 ---
 

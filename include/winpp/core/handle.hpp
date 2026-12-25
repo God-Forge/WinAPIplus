@@ -41,7 +41,8 @@ enum class HandleKind : unsigned int {
     module,
     service,
     service_manager,
-    console
+    console,
+    memory
 };
 
 namespace detail {

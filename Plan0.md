@@ -631,6 +631,12 @@ C++20 及以上还可以写成 `run({.command_line = "git status", .capture_stdo
 - Sync 直接调用 `ReadFile`/`WriteFile`；Async 使用全局线程池（4–16 线程，惰性创建）与每流串行队列，保证同流操作 FIFO；任务/队列持有 `handle` 副本保活资源；`IoTask<T>` 提供 `WaitFor`/`Wait`（单消费）。
 - 测试覆盖同步/异步文件读写、异步保序、`IoTask` 生命周期、控制台句柄与方向/类型校验；总计 89 用例 / 455 断言。
 
+### 6.10 模块加载与内存管理（2026-12-25）
+
+- DLL/模块加载（`sys/module.hpp`）：`HandleKind::module` + `InternalModuleHandle`（HMODULE + owns，拥有句柄析构/最后释放时 `FreeLibrary`）；`ModuleLoad`、`ModuleLoadEx`、`ModuleOpen`、`ModuleMain`、`ModuleSymbol`（`result<FARPROC>`）、`ModulePath`（GetModuleFileNameW → UTF-8，动态扩容）、`ModuleGetNative`；`ModuleOpen`/`ModuleMain` 为非拥有句柄。
+- 内存管理（`mem/memory.hpp`）：`HandleKind::memory` + `InternalMemoryHandle`（基址/大小/后端）；`alloc`（VirtualAlloc，自动 VirtualFree）、`AllocHeap`（进程堆 HeapAlloc，自动 HeapFree）、`GetPointer`、`GetSize`、`protect`（仅虚拟内存，返回旧保护值）、`query`（VirtualQuery → MemoryInfo）、`lock`/`unlock`、`GetStatus`（GlobalMemoryStatusEx → MemoryStatus）、`PageSize`/`AllocationGranularity`；`Protection` 枚举。
+- 测试：新增 `tests/test_module.cpp`（主模块/加载/符号/路径/错误参数/错 kind）与 `tests/test_memory.cpp`（VirtualAlloc 读写保护查询、堆块、错误路径、系统状态）；总计 97 用例 / 691 断言。
+
 ## 7. 命名与风格约定
 
 **命名风格：大驼峰 + 匈牙利式**（对齐 Win32 / MFC 传统习惯）。

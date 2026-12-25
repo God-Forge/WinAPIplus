@@ -18,12 +18,14 @@
 #include <winpp/fs/path.hpp>
 
 #include <winpp/io/stream.hpp>
+#include <winpp/mem/memory.hpp>
 
 #include <winpp/sys/process.hpp>
 #include <winpp/sys/registry.hpp>
 #include <winpp/sys/env.hpp>
 #include <winpp/sys/time.hpp>
 #include <winpp/sys/service.hpp>
+#include <winpp/sys/module.hpp>
 
 #include <winpp/ui/window.hpp>
 #include <winpp/ui/dpi.hpp>

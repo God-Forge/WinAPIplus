@@ -521,6 +521,19 @@ winpp::com::uninitialize();
 - 数据结构：`ServiceStatus`、`ServiceConfig`、`ServiceCreateOptions`、`ServiceChangeOptions` 与 `ServiceState`、`ServiceStartType`、`ServiceErrorControl`、`ServiceControlCode`。
 - 所有服务操作按 Handle.kind 校验；无效/错类型返回错误码 6。管理操作通常需要管理员权限。
 
+### 7.7 DLL / 模块加载（`sys/module.hpp`）
+
+- 模块句柄 `HandleKind::module`，`InternalModuleHandle` 记录 `HMODULE` 与所有权：`ModuleLoad` / `ModuleLoadEx` 拥有模块（最后 handle 释放时 `FreeLibrary`），`ModuleOpen` / `ModuleMain` 不拥有。
+- 函数：`ModuleLoad(path)`、`ModuleLoadEx(path, flags = 0)`、`ModuleOpen(name)`、`ModuleMain()`、`ModuleSymbol(module, name) -> result<FARPROC>`、`ModulePath(module) -> result<String>`、`ModuleGetNative(module) -> result<HMODULE>`。
+- 空路径/空符号名返回 87；无效或错 kind 返回 6；`ModuleOpen` 的非拥有句柄在外部卸载模块后可能失效，调用方需保证生命周期。
+
+### 7.8 内存管理（`mem/memory.hpp`）
+
+- 内存句柄 `HandleKind::memory`，`InternalMemoryHandle` 自动释放：`mem::alloc(size, protection = read_write)`（VirtualAlloc，零初始化虚拟区域）与 `mem::AllocHeap(size, flags = 0)`（进程默认堆 HeapAlloc）。
+- 查询/修改：`GetPointer`、`GetSize`、`protect`（仅虚拟内存，返回旧保护值）、`query`（VirtualQuery → `MemoryInfo`）、`lock` / `unlock`（仅虚拟内存）、`GetStatus()`（GlobalMemoryStatusEx → `MemoryStatus`）、`PageSize()` / `AllocationGranularity()`。
+- `Protection` 枚举：`no_access` / `read_only` / `read_write` / `write_copy` / `execute` / `execute_read` / `execute_read_write` / `execute_write_copy`。
+- size 为 0 返回 87；堆块不接受 `protect`/`lock`/`unlock`（返回 87）；无效/错 kind 返回 6。
+
 ## 8. GDI 绘制（`winpp::gdi`）
 
 - 工厂返回 `result<handle>`：`DeviceContext::borrow(HDC)`、`DeviceContext::FromWindow(HWND)`、`DeviceContext::CreateCompatible(HDC)`（`device_context`）；`BackBuffer::create(HDC, w, h)`（`back_buffer`）；`MakePen` / `MakeSolidBrush` / `MakeFont`（`pen` / `brush` / `font`）。

@@ -1281,7 +1281,8 @@ enum class HandleKind : unsigned int {
     module,
     service,
     service_manager,
-    console
+    console,
+    memory
 };
 
 namespace detail {
@@ -3353,6 +3354,284 @@ inline result<winpp::handle> GetConsoleErr() {
 }  // namespace io
 }  // namespace winpp
 
+// ============================================================
+// 来源: include/winpp/mem/memory.hpp
+// ============================================================
+// WinAPI++ 内存管理（虚拟内存区域 / 进程堆块 / 内存状态查询）
+//
+// 分配结果是统一 winpp::handle（HandleKind::memory），RAII 自动释放：
+//   - alloc() 使用 VirtualAlloc(MEM_COMMIT|MEM_RESERVE)，释放时 VirtualFree(MEM_RELEASE)
+//   - AllocHeap() 使用进程默认堆 HeapAlloc，释放时 HeapFree(GetProcessHeap(), ...)
+
+
+#ifndef WIN32_LEAN_AND_MEAN
+#  define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#  define NOMINMAX
+#endif
+#include <windows.h>
+
+#include <cstddef>
+
+namespace winpp {
+namespace mem {
+
+enum class Protection : unsigned long {
+    no_access = PAGE_NOACCESS,
+    read_only = PAGE_READONLY,
+    read_write = PAGE_READWRITE,
+    write_copy = PAGE_WRITECOPY,
+    execute = PAGE_EXECUTE,
+    execute_read = PAGE_EXECUTE_READ,
+    execute_read_write = PAGE_EXECUTE_READWRITE,
+    execute_write_copy = PAGE_EXECUTE_WRITECOPY
+};
+
+struct MemoryInfo {
+    void*          base_address = nullptr;
+    void*          allocation_base = nullptr;
+    unsigned long  allocation_protect = 0;
+    std::size_t    region_size = 0;
+    unsigned long  state = 0;    // MEM_COMMIT / MEM_RESERVE / MEM_FREE
+    unsigned long  protect = 0;
+    unsigned long  type = 0;     // MEM_IMAGE / MEM_MAPPED / MEM_PRIVATE
+};
+
+struct MemoryStatus {
+    unsigned long      memory_load = 0;
+    unsigned long long total_physical = 0;
+    unsigned long long available_physical = 0;
+    unsigned long long total_page_file = 0;
+    unsigned long long available_page_file = 0;
+    unsigned long long total_virtual = 0;
+    unsigned long long available_virtual = 0;
+    unsigned long long available_extended_virtual = 0;
+};
+
+// 虚拟内存分配（sizeof 不能为 0；返回 HandleKind::memory 句柄）。
+WINPP_NODISCARD WINPP_API result<handle> alloc(
+    std::size_t size, Protection protection = Protection::read_write);
+
+// 进程默认堆分配（flags 可传 HEAP_ZERO_MEMORY 等；不能为 0 字节）。
+WINPP_NODISCARD WINPP_API result<handle> AllocHeap(std::size_t size,
+                                                   unsigned long flags = 0);
+
+// 取分配基地址 / 请求大小。
+WINPP_NODISCARD WINPP_API result<void*> GetPointer(const handle& h);
+WINPP_NODISCARD WINPP_API result<std::size_t> GetSize(const handle& h);
+
+// 修改页面保护（仅虚拟内存分配）；返回旧保护值（可能含 PAGE_GUARD 等标志）。
+WINPP_NODISCARD WINPP_API result<unsigned long> protect(const handle& h,
+                                                        Protection protection);
+WINPP_NODISCARD WINPP_API result<unsigned long> protect(const handle& h,
+                                                        unsigned long protection);
+
+// 查询地址所在虚拟内存区域信息（虚拟内存与堆块均可查询）。
+WINPP_NODISCARD WINPP_API result<MemoryInfo> query(const handle& h);
+
+// 锁定/解锁物理内存页（仅虚拟内存分配，VirtualLock / VirtualUnlock）。
+WINPP_NODISCARD WINPP_API result<void> lock(const handle& h);
+WINPP_NODISCARD WINPP_API result<void> unlock(const handle& h);
+
+// 全局内存状态（GlobalMemoryStatusEx）。
+WINPP_NODISCARD WINPP_API result<MemoryStatus> GetStatus();
+
+// 系统页大小 / 分配粒度（GetSystemInfo）。
+WINPP_NODISCARD WINPP_API unsigned long PageSize() noexcept;
+WINPP_NODISCARD WINPP_API unsigned long AllocationGranularity() noexcept;
+
+}  // namespace mem
+}  // namespace winpp
+
+#if defined(WINPP_HEADER_ONLY)
+
+// ============================================================
+// 来源: include/winpp/detail/memory.inl
+// ============================================================
+// 唯一实现源：内存管理
+
+#ifndef WIN32_LEAN_AND_MEAN
+#  define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#  define NOMINMAX
+#endif
+#include <windows.h>
+
+#include <cstddef>
+#include <memory>
+#include <utility>
+
+namespace winpp {
+namespace detail {
+
+struct InternalMemoryHandle : InternalHandleBase {
+    enum class Backend {
+        virtual_memory,
+        heap_block
+    };
+
+    void*        m_ptr;
+    std::size_t  m_size;
+    Backend      m_backend;
+
+    InternalMemoryHandle(void* p, std::size_t size, Backend backend) noexcept
+        : m_ptr(p), m_size(size), m_backend(backend) {}
+
+    ~InternalMemoryHandle() {
+        if (m_ptr == nullptr) return;
+        if (m_backend == Backend::virtual_memory) {
+            ::VirtualFree(m_ptr, 0, MEM_RELEASE);
+        } else {
+            ::HeapFree(::GetProcessHeap(), 0, m_ptr);
+        }
+    }
+
+    bool IsAlive() const noexcept override { return m_ptr != nullptr; }
+};
+
+}  // namespace detail
+
+namespace mem {
+
+WINPP_INLINE result<handle> alloc(std::size_t size, Protection protection) {
+    if (size == 0) return winpp::error(87u, "mem::alloc");
+    void* p = ::VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE,
+                             static_cast<DWORD>(protection));
+    if (p == nullptr) return winpp::CaptureLastError("VirtualAlloc");
+    return winpp::detail::makeHandle<winpp::detail::InternalMemoryHandle>(
+        winpp::HandleKind::memory, p, size,
+        winpp::detail::InternalMemoryHandle::Backend::virtual_memory);
+}
+
+WINPP_INLINE result<handle> AllocHeap(std::size_t size, unsigned long flags) {
+    if (size == 0) return winpp::error(87u, "mem::AllocHeap");
+    HANDLE heap = ::GetProcessHeap();
+    if (heap == nullptr) return winpp::CaptureLastError("GetProcessHeap");
+    void* p = ::HeapAlloc(heap, static_cast<DWORD>(flags), size);
+    if (p == nullptr) return winpp::CaptureLastError("HeapAlloc");
+    return winpp::detail::makeHandle<winpp::detail::InternalMemoryHandle>(
+        winpp::HandleKind::memory, p, size,
+        winpp::detail::InternalMemoryHandle::Backend::heap_block);
+}
+
+WINPP_INLINE result<void*> GetPointer(const handle& h) {
+    std::shared_ptr<winpp::detail::InternalMemoryHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalMemoryHandle>(
+            h, winpp::HandleKind::memory);
+    if (!p) return winpp::error(6u, "mem::GetPointer");
+    return p->m_ptr;
+}
+
+WINPP_INLINE result<std::size_t> GetSize(const handle& h) {
+    std::shared_ptr<winpp::detail::InternalMemoryHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalMemoryHandle>(
+            h, winpp::HandleKind::memory);
+    if (!p) return winpp::error(6u, "mem::GetSize");
+    return p->m_size;
+}
+
+WINPP_INLINE result<unsigned long> protect(const handle& h, Protection protection) {
+    return protect(h, static_cast<unsigned long>(protection));
+}
+
+WINPP_INLINE result<unsigned long> protect(const handle& h, unsigned long protection) {
+    std::shared_ptr<winpp::detail::InternalMemoryHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalMemoryHandle>(
+            h, winpp::HandleKind::memory);
+    if (!p) return winpp::error(6u, "mem::protect");
+    if (p->m_backend != winpp::detail::InternalMemoryHandle::Backend::virtual_memory) {
+        return winpp::error(87u, "mem::protect");  // 堆块不支持页面保护修改
+    }
+
+    DWORD oldProtect = 0;
+    if (!::VirtualProtect(p->m_ptr, p->m_size, static_cast<DWORD>(protection), &oldProtect)) {
+        return winpp::CaptureLastError("VirtualProtect");
+    }
+    return static_cast<unsigned long>(oldProtect);
+}
+
+WINPP_INLINE result<MemoryInfo> query(const handle& h) {
+    std::shared_ptr<winpp::detail::InternalMemoryHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalMemoryHandle>(
+            h, winpp::HandleKind::memory);
+    if (!p) return winpp::error(6u, "mem::query");
+
+    MEMORY_BASIC_INFORMATION mbi;
+    ::ZeroMemory(&mbi, sizeof(mbi));
+    const SIZE_T n = ::VirtualQuery(p->m_ptr, &mbi, sizeof(mbi));
+    if (n == 0) return winpp::CaptureLastError("VirtualQuery");
+
+    MemoryInfo info;
+    info.base_address = mbi.BaseAddress;
+    info.allocation_base = mbi.AllocationBase;
+    info.allocation_protect = mbi.AllocationProtect;
+    info.region_size = static_cast<std::size_t>(mbi.RegionSize);
+    info.state = mbi.State;
+    info.protect = mbi.Protect;
+    info.type = mbi.Type;
+    return info;
+}
+
+WINPP_INLINE result<void> lock(const handle& h) {
+    std::shared_ptr<winpp::detail::InternalMemoryHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalMemoryHandle>(
+            h, winpp::HandleKind::memory);
+    if (!p) return winpp::error(6u, "mem::lock");
+    if (p->m_backend != winpp::detail::InternalMemoryHandle::Backend::virtual_memory) {
+        return winpp::error(87u, "mem::lock");
+    }
+    if (!::VirtualLock(p->m_ptr, p->m_size)) return winpp::CaptureLastError("VirtualLock");
+    return result<void>();
+}
+
+WINPP_INLINE result<void> unlock(const handle& h) {
+    std::shared_ptr<winpp::detail::InternalMemoryHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalMemoryHandle>(
+            h, winpp::HandleKind::memory);
+    if (!p) return winpp::error(6u, "mem::unlock");
+    if (p->m_backend != winpp::detail::InternalMemoryHandle::Backend::virtual_memory) {
+        return winpp::error(87u, "mem::unlock");
+    }
+    if (!::VirtualUnlock(p->m_ptr, p->m_size)) return winpp::CaptureLastError("VirtualUnlock");
+    return result<void>();
+}
+
+WINPP_INLINE result<MemoryStatus> GetStatus() {
+    MEMORYSTATUSEX st;
+    ::ZeroMemory(&st, sizeof(st));
+    st.dwLength = sizeof(st);
+    if (!::GlobalMemoryStatusEx(&st)) return winpp::CaptureLastError("GlobalMemoryStatusEx");
+
+    MemoryStatus out;
+    out.memory_load = static_cast<unsigned long>(st.dwMemoryLoad);
+    out.total_physical = st.ullTotalPhys;
+    out.available_physical = st.ullAvailPhys;
+    out.total_page_file = st.ullTotalPageFile;
+    out.available_page_file = st.ullAvailPageFile;
+    out.total_virtual = st.ullTotalVirtual;
+    out.available_virtual = st.ullAvailVirtual;
+    out.available_extended_virtual = st.ullAvailExtendedVirtual;
+    return out;
+}
+
+WINPP_INLINE unsigned long PageSize() noexcept {
+    SYSTEM_INFO si;
+    ::GetSystemInfo(&si);
+    return static_cast<unsigned long>(si.dwPageSize);
+}
+
+WINPP_INLINE unsigned long AllocationGranularity() noexcept {
+    SYSTEM_INFO si;
+    ::GetSystemInfo(&si);
+    return static_cast<unsigned long>(si.dwAllocationGranularity);
+}
+
+}  // namespace mem
+}  // namespace winpp
+#endif
+
 
 // ============================================================
 // 来源: include/winpp/sys/process.hpp
@@ -4647,6 +4926,175 @@ WINPP_INLINE result<SC_HANDLE> ServiceGetNative(const handle& h) {
         return p->m_handle.get();
     }
     return winpp::error(6u, "sys::ServiceGetNative");
+}
+
+}  // namespace sys
+}  // namespace winpp
+#endif
+
+// ============================================================
+// 来源: include/winpp/sys/module.hpp
+// ============================================================
+// WinAPI++ DLL / 模块加载
+//
+// 模块句柄使用 HandleKind::module：
+//   - ModuleLoad / ModuleLoadEx 返回拥有所有权的模块句柄（最后释放时 FreeLibrary）
+//   - ModuleOpen / ModuleMain 返回非拥有句柄（不调用 FreeLibrary）
+
+
+#ifndef WIN32_LEAN_AND_MEAN
+#  define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#  define NOMINMAX
+#endif
+#include <windows.h>
+
+namespace winpp {
+namespace sys {
+
+// 加载 DLL/模块（LoadLibraryW），返回拥有该模块引用的 handle；释放最后一个 handle 时 FreeLibrary。
+WINPP_NODISCARD WINPP_API result<handle> ModuleLoad(StringView path);
+
+// 按标志加载（LoadLibraryExW）；flags 为 LOAD_LIBRARY_* 等。
+WINPP_NODISCARD WINPP_API result<handle> ModuleLoadEx(StringView path,
+                                                      unsigned long flags = 0);
+
+// 查询已加载模块（GetModuleHandleW），返回非拥有 handle（不自动 FreeLibrary）。
+WINPP_NODISCARD WINPP_API result<handle> ModuleOpen(StringView name);
+
+// 当前进程主模块（GetModuleHandleW(nullptr)），非拥有 handle。
+WINPP_NODISCARD WINPP_API result<handle> ModuleMain();
+
+// 取导出符号地址（GetProcAddress）；name 必须是 NUL 安全的 ASCII 导出名。
+WINPP_NODISCARD WINPP_API result<FARPROC> ModuleSymbol(const handle& module,
+                                                       StringView name);
+
+// 模块文件完整路径（GetModuleFileNameW → UTF-8）。
+WINPP_NODISCARD WINPP_API result<String> ModulePath(const handle& module);
+
+// 取原生 HMODULE（逃生通道）。
+WINPP_NODISCARD WINPP_API result<HMODULE> ModuleGetNative(const handle& module);
+
+}  // namespace sys
+}  // namespace winpp
+
+#if defined(WINPP_HEADER_ONLY)
+
+// ============================================================
+// 来源: include/winpp/detail/module.inl
+// ============================================================
+// 唯一实现源：DLL / 模块加载
+
+#ifndef WIN32_LEAN_AND_MEAN
+#  define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#  define NOMINMAX
+#endif
+#include <windows.h>
+
+#include <memory>
+#include <string>
+#include <utility>
+
+namespace winpp {
+namespace detail {
+
+struct InternalModuleHandle : InternalHandleBase {
+    HMODULE m_hModule;
+    bool    m_owns;
+
+    InternalModuleHandle(HMODULE h, bool owns) noexcept : m_hModule(h), m_owns(owns) {}
+
+    ~InternalModuleHandle() {
+        if (m_owns && m_hModule != nullptr) {
+            ::FreeLibrary(m_hModule);
+        }
+    }
+
+    bool IsAlive() const noexcept override { return m_hModule != nullptr; }
+};
+
+}  // namespace detail
+
+namespace sys {
+
+WINPP_INLINE result<handle> ModuleLoad(StringView path) {
+    if (path.empty()) return winpp::error(87u, "sys::ModuleLoad");
+    const winpp::WideString wpath(path);
+    HMODULE h = ::LoadLibraryW(wpath.c_str());
+    if (h == nullptr) return winpp::CaptureLastError("LoadLibraryW");
+    return winpp::detail::makeHandle<winpp::detail::InternalModuleHandle>(
+        winpp::HandleKind::module, h, true);
+}
+
+WINPP_INLINE result<handle> ModuleLoadEx(StringView path, unsigned long flags) {
+    if (path.empty()) return winpp::error(87u, "sys::ModuleLoadEx");
+    const winpp::WideString wpath(path);
+    HMODULE h = ::LoadLibraryExW(wpath.c_str(), nullptr, static_cast<DWORD>(flags));
+    if (h == nullptr) return winpp::CaptureLastError("LoadLibraryExW");
+    return winpp::detail::makeHandle<winpp::detail::InternalModuleHandle>(
+        winpp::HandleKind::module, h, true);
+}
+
+WINPP_INLINE result<handle> ModuleOpen(StringView name) {
+    if (name.empty()) return winpp::error(87u, "sys::ModuleOpen");
+    const winpp::WideString wname(name);
+    HMODULE h = ::GetModuleHandleW(wname.c_str());
+    if (h == nullptr) return winpp::CaptureLastError("GetModuleHandleW");
+    return winpp::detail::makeHandle<winpp::detail::InternalModuleHandle>(
+        winpp::HandleKind::module, h, false);
+}
+
+WINPP_INLINE result<handle> ModuleMain() {
+    HMODULE h = ::GetModuleHandleW(nullptr);
+    if (h == nullptr) return winpp::CaptureLastError("GetModuleHandleW");
+    return winpp::detail::makeHandle<winpp::detail::InternalModuleHandle>(
+        winpp::HandleKind::module, h, false);
+}
+
+WINPP_INLINE result<FARPROC> ModuleSymbol(const handle& module, StringView name) {
+    std::shared_ptr<winpp::detail::InternalModuleHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalModuleHandle>(
+            module, winpp::HandleKind::module);
+    if (!p) return winpp::error(6u, "sys::ModuleSymbol");
+    if (name.empty()) return winpp::error(87u, "sys::ModuleSymbol");
+
+    const std::string symbol(name.data(), name.size());
+    FARPROC addr = ::GetProcAddress(p->m_hModule, symbol.c_str());
+    if (addr == nullptr) return winpp::CaptureLastError("GetProcAddress");
+    return addr;
+}
+
+WINPP_INLINE result<String> ModulePath(const handle& module) {
+    std::shared_ptr<winpp::detail::InternalModuleHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalModuleHandle>(
+            module, winpp::HandleKind::module);
+    if (!p) return winpp::error(6u, "sys::ModulePath");
+
+    std::wstring buf(MAX_PATH, L'\0');
+    for (;;) {
+        const DWORD cap = static_cast<DWORD>(buf.size());
+        const DWORD n = ::GetModuleFileNameW(p->m_hModule, &buf[0], cap);
+        if (n == 0) return winpp::CaptureLastError("GetModuleFileNameW");
+        if (n < cap) {
+            buf.resize(static_cast<std::size_t>(n));
+            return winpp::ToUtf8(winpp::WStringView(buf.data(), buf.size()));
+        }
+        if (buf.size() >= 32768u) {
+            return winpp::error(122u, "GetModuleFileNameW");  // ERROR_INSUFFICIENT_BUFFER
+        }
+        buf.resize(buf.size() * 2u);
+    }
+}
+
+WINPP_INLINE result<HMODULE> ModuleGetNative(const handle& module) {
+    std::shared_ptr<winpp::detail::InternalModuleHandle> p =
+        winpp::detail::resolveHandle<winpp::detail::InternalModuleHandle>(
+            module, winpp::HandleKind::module);
+    if (!p) return winpp::error(6u, "sys::ModuleGetNative");
+    return p->m_hModule;
 }
 
 }  // namespace sys
