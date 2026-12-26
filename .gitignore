@@ -23,7 +23,5 @@ installer-cs/bin/
 installer-cs/obj/
 installer-cs/out/
 
-# 工具链安装器构建与下载产物
-toolchain-installer-cs/bin/
-toolchain-installer-cs/obj/
-toolchain-installer-cs/payloads/mingw/
+# 工具链安装器已迁至 D:\我的小项目\ToolChainInstaller；此处仅保留目录联接
+toolchain-installer-cs
