@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "tools": [
+    {
+      "id": "mingw-gcc-11.5.0",
+      "family": "mingw",
+      "name": "MinGW-w64 GCC 11.5.0（UCRT / POSIX / SEH）",
+      "version": "11.5.0",
+      "lts": true,
+      "installKind": "zip",
+      "payload": "mingw/winlibs-x86_64-posix-seh-gcc-11.5.0-mingw-w64ucrt-12.0.0-r1.zip",
+      "url": "https://github.com/brechtsanders/winlibs_mingw/releases/download/11.5.0posix-12.0.0-ucrt-r1/winlibs-x86_64-posix-seh-gcc-11.5.0-mingw-w64ucrt-12.0.0-r1.zip",
+      "sha256": "cee970ee45be022e79f5b3409c41e0a37b3bf45f17c00343cb31ae7b2874e501",
+      "compilers": ["gcc.exe", "g++.exe"],
+      "description": "GCC 11 分支末版，WinLibs 官方构建，UCRT 运行时。"
+    },
+    {
+      "id": "mingw-gcc-12.4.0",
+      "family": "mingw",
+      "name": "MinGW-w64 GCC 12.4.0（UCRT / POSIX / SEH）",
+      "version": "12.4.0",
+      "lts": true,
+      "installKind": "zip",
+      "payload": "mingw/winlibs-x86_64-posix-seh-gcc-12.4.0-mingw-w64ucrt-12.0.0-r1.zip",
+      "url": "https://github.com/brechtsanders/winlibs_mingw/releases/download/12.4.0posix-12.0.0-ucrt-r1/winlibs-x86_64-posix-seh-gcc-12.4.0-mingw-w64ucrt-12.0.0-r1.zip",
+      "sha256": "5f8c427e555c3dc93364b83a107aca914774eda213acf42fe16dcd45bac91ff2",
+      "compilers": ["gcc.exe", "g++.exe"],
+      "description": "GCC 12 分支末版，WinLibs 官方构建，UCRT 运行时。"
+    },
+    {
+      "id": "mingw-gcc-13.3.0",
+      "family": "mingw",
+      "name": "MinGW-w64 GCC 13.3.0（UCRT / POSIX / SEH）",
+      "version": "13.3.0",
+      "lts": true,
+      "installKind": "zip",
+      "payload": "mingw/winlibs-x86_64-posix-seh-gcc-13.3.0-mingw-w64ucrt-11.0.1-r1.zip",
+      "url": "https://github.com/brechtsanders/winlibs_mingw/releases/download/13.3.0posix-11.0.1-ucrt-r1/winlibs-x86_64-posix-seh-gcc-13.3.0-mingw-w64ucrt-11.0.1-r1.zip",
+      "sha256": "6c90485da4d9966683a83a1e5f3a0b1084d2a5ba2e57e8b27c0634afe3983776",
+      "compilers": ["gcc.exe", "g++.exe"],
+      "description": "GCC 13 分支末版，WinLibs 官方构建，UCRT 运行时。"
+    },
+    {
+      "id": "mingw-gcc-14.2.0",
+      "family": "mingw",
+      "name": "MinGW-w64 GCC 14.2.0（UCRT / POSIX / SEH）",
+      "version": "14.2.0",
+      "lts": true,
+      "installKind": "zip",
+      "payload": "mingw/winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64ucrt-12.0.0-r2.zip",
+      "url": "https://github.com/brechtsanders/winlibs_mingw/releases/download/14.2.0posix-19.1.1-12.0.0-ucrt-r2/winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64ucrt-12.0.0-r2.zip",
+      "sha256": "d41933cef13113018418d7b596319c2ed59a567395bbb87afe27a171e111d553",
+      "compilers": ["gcc.exe", "g++.exe"],
+      "description": "GCC 14 分支末版，WinLibs 官方构建，UCRT 运行时。"
+    },
+    {
+      "id": "msvc-2019",
+      "family": "msvc",
+      "name": "MSVC v142 — Visual Studio 2019 Build Tools（16.11 LTS 通道）",
+      "version": "16.11",
+      "lts": true,
+      "installKind": "vs-buildtools",
+      "payload": "msvc/vs_buildtools_2019.exe",
+      "url": "https://aka.ms/vs/16/release/vs_buildtools.exe",
+      "sha256": "83844afa63b2fef17b16afccb3fc60b8ad11b17f968b50e615a02ccba0543636",
+      "components": [
+        "Microsoft.VisualStudio.Workload.VCTools",
+        "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
+      ],
+      "compilers": ["cl.exe"],
+      "description": "微软官方 VS 2019 Build Tools 引导器；安装 v142 C++ 生成工具，使用 16.11 长期服务通道。需要管理员权限与联网。"
+    },
+    {
+      "id": "msvc-2022",
+      "family": "msvc",
+      "name": "MSVC v143 — Visual Studio 2022 Build Tools（17.x LTS 通道）",
+      "version": "17.x",
+      "lts": true,
+      "installKind": "vs-buildtools",
+      "payload": "msvc/vs_buildtools_2022.exe",
+      "url": "https://aka.ms/vs/17/release/vs_buildtools.exe",
+      "sha256": "83fd908a87523ed6430a7ab69473ff075ee55f04b69d7c6ee0cee1b9a30aa2f0",
+      "components": [
+        "Microsoft.VisualStudio.Workload.VCTools",
+        "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
+      ],
+      "compilers": ["cl.exe"],
+      "description": "微软官方 VS 2022 Build Tools 引导器；安装 v143 C++ 生成工具，使用 17.x 长期服务通道。需要管理员权限与联网。"
+    }
+  ]
+}

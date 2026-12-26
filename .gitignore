@@ -22,3 +22,8 @@ dist/
 installer-cs/bin/
 installer-cs/obj/
 installer-cs/out/
+
+# 工具链安装器构建与下载产物
+toolchain-installer-cs/bin/
+toolchain-installer-cs/obj/
+toolchain-installer-cs/payloads/mingw/

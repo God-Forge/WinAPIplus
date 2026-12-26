@@ -1,0 +1,6 @@
+mingw-gcc-11.5.0	mingw	11.5.0	LTS	MinGW-w64 GCC 11.5.0（UCRT / POSIX / SEH）
+mingw-gcc-12.4.0	mingw	12.4.0	LTS	MinGW-w64 GCC 12.4.0（UCRT / POSIX / SEH）
+mingw-gcc-13.3.0	mingw	13.3.0	LTS	MinGW-w64 GCC 13.3.0（UCRT / POSIX / SEH）
+mingw-gcc-14.2.0	mingw	14.2.0	LTS	MinGW-w64 GCC 14.2.0（UCRT / POSIX / SEH）
+msvc-2019	msvc	16.11	LTS	MSVC v142 — Visual Studio 2019 Build Tools（16.11 LTS 通道）
+msvc-2022	msvc	17.x	LTS	MSVC v143 — Visual Studio 2022 Build Tools（17.x LTS 通道）
